@@ -99,14 +99,28 @@ struct DeckControlPreset: Identifiable {
     let symbol: String
     var symbolOn: String? = nil
     var state: DeckBinding? = nil
+    /// Fixed arguments, e.g. how far a skip jumps.
+    var args: [String: JSON]? = nil
 
-    var id: String { "\(panel).\(action)" }
+    var id: String { Self.id(panel: panel, action: action, args: args) }
+
+    static func id(panel: String, action: String, args: [String: JSON]?) -> String {
+        let suffix = args.map { a in a.keys.sorted().map { "\($0)=\(a[$0]?.double.map { String($0) } ?? a[$0]?.string ?? "")" }.joined(separator: ",") } ?? ""
+        return suffix.isEmpty ? "\(panel).\(action)" : "\(panel).\(action)(\(suffix))"
+    }
+
+    /// The preset id of a deck.json builtin action.
+    static func id(of action: JSON?) -> String {
+        id(panel: action?["panel"]?.string ?? "", action: action?["action"]?.string ?? "", args: action?["args"]?.object)
+    }
 
     static let all: [DeckControlPreset] = [
         DeckControlPreset(panel: "media", action: "playPause", title: "Play or pause", symbol: "play.fill", symbolOn: "pause.fill",
                           state: DeckBinding(topic: "media", path: "status", equals: .string("playing"))),
         DeckControlPreset(panel: "media", action: "next", title: "Next track", symbol: "forward.fill"),
         DeckControlPreset(panel: "media", action: "previous", title: "Previous track", symbol: "backward.fill"),
+        DeckControlPreset(panel: "media", action: "skip", title: "Back 15 seconds", symbol: "gobackward.15", args: ["seconds": -15]),
+        DeckControlPreset(panel: "media", action: "skip", title: "Ahead 30 seconds", symbol: "goforward.30", args: ["seconds": 30]),
         DeckControlPreset(panel: "audio", action: "toggleMute", title: "Mute sound", symbol: "speaker.wave.2", symbolOn: "speaker.slash",
                           state: DeckBinding(topic: "audio", path: "output.muted", equals: .bool(true))),
         DeckControlPreset(panel: "audio", action: "toggleMicMute", title: "Mute microphone", symbol: "mic", symbolOn: "mic.slash",
@@ -700,7 +714,7 @@ struct DeckKeyEditor: View {
             kind = .text
             text = action?["text"]?.string ?? ""
         case "builtin":
-            let id = "\(action?["panel"]?.string ?? "").\(action?["action"]?.string ?? "")"
+            let id = DeckControlPreset.id(of: action)
             if let target = DeckDesktopTarget(action: action) {
                 kind = .desktop
                 desktop = target
@@ -756,7 +770,9 @@ struct DeckKeyEditor: View {
                 problem = "Choose what the key should control."
                 return nil
             }
-            key.action = .object(["type": "builtin", "panel": .string(preset.panel), "action": .string(preset.action)])
+            var fields: [String: JSON] = ["type": "builtin", "panel": .string(preset.panel), "action": .string(preset.action)]
+            if let args = preset.args { fields["args"] = .object(args) }
+            key.action = .object(fields)
             key.state = preset.state
             key.symbolOn = preset.symbolOn
         case .focus:

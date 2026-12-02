@@ -51,9 +51,17 @@ internal static class Now
 }
 
 /// <summary>A fake player cycling through a few tracks. Position advances in real time.</summary>
-internal sealed class SimMediaPanel(AssetStore assets) : PanelProvider, IDisposable
+internal sealed class SimMediaPanel(AssetStore assets, PodcastArtwork podcastArt) : PanelProvider, IDisposable
 {
     private sealed record Track(string Title, string Artist, string Album, double Duration, string? Art);
+
+    /// <summary>Apple Podcasts installed from the web, which hands Windows no artwork: the
+    /// episodes' art comes from Apple's directory, as on the real host.</summary>
+    private const string PodcastsId = "MSEdge._crx_podcasts";
+    private Track[] _episodes = [];
+    private int _episode;
+    private double _rate = 1;
+    private readonly Dictionary<string, string?> _showArt = new();
 
     private readonly object _gate = new();
     private Track[] _tracks = [];
@@ -66,7 +74,11 @@ internal sealed class SimMediaPanel(AssetStore assets) : PanelProvider, IDisposa
     private string _source = "Spotify.exe";
     private Timer? _timer;
 
-    private static readonly MediaSource[] Sources = [new("Spotify.exe", "Spotify"), new("MSEdge", "Microsoft Edge")];
+    private static readonly MediaSource[] Sources =
+        [new("Spotify.exe", "Spotify"), new("MSEdge", "Microsoft Edge"), new(PodcastsId, "Apple Podcasts")];
+
+    private bool Podcast => _source == PodcastsId;
+    private Track Current => Podcast ? _episodes[_episode] : _tracks[_index];
 
     public override PanelDescriptor Descriptor => BuiltInPanels.Media;
 
@@ -78,6 +90,11 @@ internal sealed class SimMediaPanel(AssetStore assets) : PanelProvider, IDisposa
             new("Null Pointer Blues", "Segfault Sisters", "Core Dumped", 187, assets.Put(Png.Gradient(300, (0x00, 0xB4, 0xDB), (0x00, 0x33, 0x66)))),
             new("Merge Conflict", "Rebase", "Force Push", 245, assets.Put(Png.Gradient(300, (0x43, 0xE9, 0x7B), (0x38, 0x6E, 0x3C)))),
         ];
+        _episodes =
+        [
+            new("The Election Results, Explained", "The Daily", "The Daily", 1_684, null),
+            new("Is AI Coming for Your Inbox?", "Hard Fork", "Hard Fork", 3_912, null),
+        ];
         Emit();
         _timer = new Timer(_ => Tick(), null, 1000, 1000);
         return Task.CompletedTask;
@@ -86,29 +103,44 @@ internal sealed class SimMediaPanel(AssetStore assets) : PanelProvider, IDisposa
     public void Dispose() => _timer?.Dispose();
     public override Task StopAsync() { Dispose(); return Task.CompletedTask; }
 
-    private double CurrentPosition() => _playing ? _position + (Now.Ms - _positionAt) / 1000.0 : _position;
+    private double CurrentPosition() => _playing ? _position + (Now.Ms - _positionAt) / 1000.0 * (Podcast ? _rate : 1) : _position;
 
     private void Tick()
     {
         lock (_gate)
         {
-            if (_playing && CurrentPosition() >= _tracks[_index].Duration) Skip(1);
+            if (_playing && CurrentPosition() >= Current.Duration) Skip(1);
         }
     }
 
     private void Skip(int delta)
     {
-        _index = (_index + delta + _tracks.Length) % _tracks.Length;
+        if (Podcast) _episode = (_episode + delta + _episodes.Length) % _episodes.Length;
+        else _index = (_index + delta + _tracks.Length) % _tracks.Length;
         _position = 0; _positionAt = Now.Ms;
         Emit();
     }
 
     private void Emit()
     {
-        var t = _tracks[_index];
+        var t = Current;
         var source = Sources.First(s => s.AppId == _source);
-        Publish(new MediaState(true, source, t.Title, t.Artist, t.Album, t.Art, _playing ? "playing" : "paused",
-            Math.Round(CurrentPosition(), 2), t.Duration, Now.Ms, true, true, true, true, true, true, true, _shuffle, _repeat, Sources));
+        var art = t.Art;
+        if (Podcast)
+        {
+            if (!_showArt.TryGetValue(t.Artist, out art))
+            {
+                _showArt[t.Artist] = null;
+                var show = t.Artist;
+                _ = podcastArt.FindAsync(show, t.Title).ContinueWith(found =>
+                {
+                    lock (_gate) { _showArt[show] = found.Result; Emit(); }
+                }, TaskScheduler.Default);
+            }
+        }
+        Publish(new MediaState(true, source, t.Title, t.Artist, Podcast ? null : t.Album, art, _playing ? "playing" : "paused",
+            Math.Round(CurrentPosition(), 2), t.Duration, Now.Ms, true, true, true, true, true, !Podcast, !Podcast, _shuffle, _repeat, Sources,
+            IsPodcast: Podcast, CanSkip: true, CanChangeRate: Podcast, Rate: Podcast ? _rate : 1));
     }
 
     public override Task<object?> InvokeAsync(string action, JsonObject args, CancellationToken ct)
@@ -125,13 +157,15 @@ internal sealed class SimMediaPanel(AssetStore assets) : PanelProvider, IDisposa
                 case "previous":
                     if (_position > 3) _position = 0; else { Skip(-1); return Task.FromResult<object?>(null); }
                     break;
-                case "seek": _position = Math.Clamp(args.Double("seconds"), 0, _tracks[_index].Duration); break;
+                case "seek": _position = Math.Clamp(args.Double("seconds"), 0, Current.Duration); break;
+                case "skip": _position = Math.Clamp(_position + args.Double("seconds"), 0, Current.Duration); break;
+                case "rate": _rate = Math.Clamp(args.Double("rate"), 0.5, 3); break;
                 case "shuffle": _shuffle = args.Bool("on", !_shuffle); break;
                 case "repeat": _repeat = args.OptionalString("mode") ?? (_repeat == "none" ? "list" : _repeat == "list" ? "track" : "none"); break;
                 case "selectSession":
                     var id = args.String("appId");
                     if (Sources.All(s => s.AppId != id)) throw new PanelActionException("No such media session");
-                    _source = id; break;
+                    _source = id; _position = Podcast ? 754 : 0; break;
                 default: throw UnknownAction(action);
             }
             Emit();

@@ -27,6 +27,7 @@ public static class FluentDeckServer
             .AddSingleton(settings)
             .AddSingleton<AssetStore>()
             .AddSingleton<SystemDetails>()
+            .AddSingleton<PodcastArtwork>()
             .AddSingleton<AuthStore>()
             .AddSingleton<PanelRegistry>()
             .AddSingleton<Hub>();

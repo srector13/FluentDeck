@@ -57,8 +57,14 @@ struct MediaState: Codable, Equatable {
     var shuffle: Bool?
     var `repeat`: String?
     var sessions: [MediaSource]
+    /// A podcast player (Apple Podcasts…): skip back and ahead instead of previous and next.
+    var isPodcast: Bool?
+    var canSkip: Bool?
+    var canChangeRate: Bool?
+    var rate: Double?
 
     var isPlaying: Bool { status == "playing" }
+    var podcast: Bool { isPodcast == true }
 }
 
 struct AudioEndpointState: Codable, Equatable {

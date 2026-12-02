@@ -124,6 +124,24 @@ async def main(a):
         await c.until(lambda m: m["type"] == "state" and m["topic"] == "network" and len(m["data"]["downHistory"]) >= 2, what="network samples", timeout=5)
         n = c.states["network"]
         check(n["downBps"] >= 0 and n["upBps"] >= 0 and isinstance(n["disks"], list), f"network reports {n['adapter']} at {n['downBps']:.0f} B/s down")
+        r = await c.invoke("media", "selectSession", appId="MSEdge._crx_podcasts")
+        await c.until(lambda m: m["type"] == "state" and m["topic"] == "media" and m["data"]["isPodcast"], what="podcast session")
+        m0 = c.states["media"]
+        check(r["ok"] and m0["source"]["name"] == "Apple Podcasts" and m0["canSkip"] and not m0["canShuffle"], "a podcast player is flagged, with skip and without shuffle")
+        before = m0["position"]
+        r = await c.invoke("media", "skip", seconds=30)
+        await c.until(lambda m: m["type"] == "state" and m["topic"] == "media" and m["data"]["position"] >= before + 29, what="skip ahead")
+        check(r["ok"], "media.skip jumps ahead 30 s")
+        r = await c.invoke("media", "rate", rate=1.5)
+        await c.until(lambda m: m["type"] == "state" and m["topic"] == "media" and m["data"]["rate"] == 1.5, what="rate")
+        check(r["ok"], "media.rate sets 1.5x")
+        try:
+            await c.until(lambda m: m["type"] == "state" and m["topic"] == "media" and m["data"]["artwork"], what="podcast art", timeout=10)
+            check(True, "podcast artwork found in Apple's directory")
+        except Exception:
+            print("  note podcast artwork lookup didn't answer (offline?)")
+        await c.invoke("media", "rate", rate=1)
+        await c.invoke("media", "selectSession", appId="Spotify.exe")
         r = await c.invoke("deck", "press", buttonId="main/nope")
         check(not r["ok"] and "no longer exists" in r["error"], "unknown button → friendly error")
         r = await c.invoke("media", "explode")

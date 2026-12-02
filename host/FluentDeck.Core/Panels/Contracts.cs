@@ -5,8 +5,8 @@ namespace FluentDeck.Core.Panels;
 
 public static class BuiltInPanels
 {
-    public static readonly PanelDescriptor Media = new("media", "Media", "music.note", 1,
-        ["playPause", "play", "pause", "next", "previous", "seek", "shuffle", "repeat", "selectSession"]);
+    public static readonly PanelDescriptor Media = new("media", "Media", "music.note", 2,
+        ["playPause", "play", "pause", "next", "previous", "seek", "skip", "rate", "shuffle", "repeat", "selectSession"]);
 
     public static readonly PanelDescriptor Audio = new("audio", "Audio", "speaker.wave.2", 1,
         ["setVolume", "toggleMute", "setMicVolume", "toggleMicMute", "setSessionVolume", "toggleSessionMute", "setDefaultDevice"]);
@@ -50,7 +50,13 @@ public sealed record MediaState(
     bool? Shuffle,
     // none | track | list
     string? Repeat,
-    IReadOnlyList<MediaSource> Sessions)
+    IReadOnlyList<MediaSource> Sessions,
+    // A podcast player: the iPad shows skip back / ahead instead of previous / next.
+    bool IsPodcast = false,
+    // Jumping back or ahead works (by position, or the player's own rewind / fast-forward).
+    bool CanSkip = false,
+    bool CanChangeRate = false,
+    double? Rate = null)
 {
     public static MediaState None(IReadOnlyList<MediaSource>? sessions = null) => new(
         false, null, null, null, null, null, "closed", 0, 0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),

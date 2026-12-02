@@ -167,6 +167,7 @@ private struct SourcePicker: View {
             .contentShape(Rectangle())
         }
         .disabled(media.sessions.count < 2)
+        .accessibilityLabel("Playing on \(media.source?.name ?? "the PC")")
     }
 }
 
@@ -180,7 +181,7 @@ private struct Scrubber: View {
     var body: some View {
         let received = ctx.box("media").receivedAt
         TimelineView(.periodic(from: .now, by: 0.5)) { timeline in
-            let live = media.isPlaying ? media.position + timeline.date.timeIntervalSince(received) : media.position
+            let live = media.isPlaying ? media.position + timeline.date.timeIntervalSince(received) * (media.rate ?? 1) : media.position
             let position = min(max(scrub ?? live, 0), max(media.duration, 0))
             VStack(spacing: 0) {
                 PillSlider(
@@ -222,8 +223,16 @@ private struct TransportRow: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if let m = media, m.podcast {
+            podcastRow(m)
+        } else {
+            musicRow
+        }
+    }
+
+    private var musicRow: some View {
         let m = media
-        HStack(spacing: prominent ? 10 : 2) {
+        return HStack(spacing: prominent ? 10 : 2) {
             if prominent, m?.canShuffle == true {
                 IconButton(symbol: "shuffle", size: 15, tint: m?.shuffle == true ? theme.accent : theme.textSecondary, label: "Shuffle") {
                     ctx.run("media", "shuffle", ["on": .bool(!(m?.shuffle ?? false))])
@@ -246,6 +255,68 @@ private struct TransportRow: View {
         }
         .padding(.horizontal, prominent ? -18 : 0) // outer glyphs meet the widget's edges
         .frame(maxWidth: .infinity, alignment: prominent ? .center : .leading)
+    }
+
+    /// As in the Podcasts app: back 15 seconds, play, ahead 30, with the speed on the left.
+    private func podcastRow(_ m: MediaState) -> some View {
+        let skips = m.canSkip == true
+        return HStack(spacing: prominent ? 10 : 2) {
+            if prominent {
+                SpeedMenu(ctx: ctx, media: m).opacity(m.canChangeRate == true ? 1 : 0)
+                Spacer(minLength: 0)
+            }
+            IconButton(symbol: "gobackward.15", size: prominent ? 21 : 16, label: "Back 15 seconds") {
+                ctx.run("media", "skip", ["seconds": -15])
+            }
+            .disabled(!skips)
+            PlayPauseButton(playing: m.isPlaying, prominent: prominent) { ctx.run("media", "playPause") }
+            IconButton(symbol: "goforward.30", size: prominent ? 21 : 16, label: "Ahead 30 seconds") {
+                ctx.run("media", "skip", ["seconds": 30])
+            }
+            .disabled(!skips)
+            if prominent {
+                Spacer(minLength: 0)
+                // Balances the speed on the left; the next episode where the player allows it.
+                IconButton(symbol: "forward.end.fill", size: 15, tint: theme.textSecondary, label: "Next episode") { ctx.run("media", "next") }
+                    .disabled(!m.canNext)
+                    .opacity(m.canNext ? 1 : 0)
+            }
+        }
+        .padding(.horizontal, prominent ? -14 : 0)
+        .frame(maxWidth: .infinity, alignment: prominent ? .center : .leading)
+    }
+}
+
+/// Playback speed, for players that let Windows change it.
+private struct SpeedMenu: View {
+    let ctx: PanelContext
+    let media: MediaState
+    @Environment(\.theme) private var theme
+
+    static let speeds: [Double] = [0.8, 1, 1.2, 1.5, 1.75, 2]
+
+    static func label(_ rate: Double) -> String {
+        let text = rate == rate.rounded() ? String(format: "%.0f", rate) : String(format: "%g", rate)
+        return text + "×"
+    }
+
+    var body: some View {
+        let rate = media.rate ?? 1
+        ActionMenu(items: {
+            [ActionItem.header("Speed")] + Self.speeds.map { speed in
+                ActionItem.action(Self.label(speed), checked: abs(speed - rate) < 0.01) {
+                    ctx.run("media", "rate", ["rate": .number(speed)])
+                }
+            }
+        }) {
+            Text(Self.label(rate))
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundStyle(abs(rate - 1) < 0.01 ? theme.textSecondary : theme.accent)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .disabled(media.canChangeRate != true)
+        .accessibilityLabel("Playback speed \(Self.label(rate))")
     }
 }
 

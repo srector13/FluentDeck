@@ -216,6 +216,26 @@ final class ScreenshotTests: XCTestCase {
         sleep(4)
         shot("25-spark-drawer")
         closeDrawer(app)
+
+        // 26. Apple Podcasts playing: skip back 15 / ahead 30 and speed instead of previous / next,
+        // with the show's art from Apple's directory. This changes the DevHost's player, so it
+        // stays at the end.
+        launch(app, connected(board: 0), orientation: .landscapeLeft)
+        waitForDashboard(app)
+        app.buttons["Playing on Spotify"].firstMatch.tap()
+        let podcasts = app.buttons["Apple Podcasts"].firstMatch
+        XCTAssertTrue(podcasts.waitForExistence(timeout: 10), "Player menu has no Apple Podcasts")
+        podcasts.tap()
+        XCTAssertTrue(app.buttons["Back 15 seconds"].firstMatch.waitForExistence(timeout: 10), "No podcast controls for Apple Podcasts")
+        sleep(5) // the artwork lookup
+        shot("26-podcast")
+
+        // 27. The compact player's drawer, as a podcast.
+        launch(app, connected(board: 1), orientation: .landscapeLeft)
+        waitForDashboard(app)
+        openDrawer(app, of: "Now Playing")
+        shot("27-podcast-drawer")
+        closeDrawer(app)
     }
 
     // MARK: helpers

@@ -19,6 +19,7 @@ namespace FluentDeck.Host.Panels;
 internal sealed class MediaPanel : PanelProvider, IDisposable
 {
     private readonly AssetStore _assets;
+    private readonly PodcastArtwork _podcastArt;
     private readonly ILogger<MediaPanel> _log;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private readonly Dictionary<string, string> _appNames = new(StringComparer.OrdinalIgnoreCase);
@@ -28,6 +29,8 @@ internal sealed class MediaPanel : PanelProvider, IDisposable
     private string? _pinnedAppId;
     private int _refreshQueued;
     private string? _artFor, _artPath;
+    private int _artTries;
+    private bool _artLookedUp;
     private System.Threading.Timer? _safetyPoll;
 
     // Stored so they can be unsubscribed (WinRT events are removed by delegate identity).
@@ -37,9 +40,9 @@ internal sealed class MediaPanel : PanelProvider, IDisposable
     private readonly TypedEventHandler<Session, PlaybackInfoChangedEventArgs> _onPlayback;
     private readonly TypedEventHandler<Session, TimelinePropertiesChangedEventArgs> _onTimeline;
 
-    public MediaPanel(AssetStore assets, ILogger<MediaPanel> log)
+    public MediaPanel(AssetStore assets, PodcastArtwork podcastArt, ILogger<MediaPanel> log)
     {
-        _assets = assets; _log = log;
+        _assets = assets; _podcastArt = podcastArt; _log = log;
         _onCurrentChanged = (_, _) => QueueRefresh();
         _onSessionsChanged = (_, _) => QueueRefresh();
         _onProps = (_, _) => QueueRefresh();
@@ -155,16 +158,46 @@ internal sealed class MediaPanel : PanelProvider, IDisposable
             if (duration > 0) position = Math.Min(position, duration);
 
             var appId = session.SourceAppUserModelId;
+            var appName = AppName(appId);
+            var podcast = PodcastArtwork.IsPodcastApp(appId, appName);
             var artKey = $"{appId}|{props?.Title}|{props?.Artist}|{props?.AlbumTitle}";
             if (artKey != _artFor)
             {
                 _artFor = artKey;
+                _artPath = null;
+                _artTries = 0;
+                _artLookedUp = false;
+            }
+            // Browsers (and web apps installed from them) send the title first and the picture a
+            // moment later, under the same title: keep reading until one arrives.
+            if (_artPath is null && props?.Thumbnail is not null && _artTries < 4)
+            {
+                _artTries++;
                 _artPath = await ReadThumbnailAsync(props);
             }
+            // A podcast player that gives Windows no picture: the show's art from Apple's directory.
+            if (_artPath is null && podcast && !_artLookedUp && (_artTries >= 2 || props?.Thumbnail is null))
+            {
+                _artLookedUp = true;
+                var key = artKey;
+                var show = NullIfEmpty(props?.Artist) ?? NullIfEmpty(props?.AlbumTitle) ?? NullIfEmpty(props?.AlbumArtist);
+                var episode = NullIfEmpty(props?.Title);
+                _ = Task.Run(async () =>
+                {
+                    var found = await _podcastArt.FindAsync(show, episode);
+                    if (found is not null && _artFor == key && _artPath is null)
+                    {
+                        _artPath = found;
+                        QueueRefresh();
+                    }
+                });
+            }
+
+            var canSeek = controls.IsPlaybackPositionEnabled && duration > 0;
 
             Publish(new MediaState(
                 HasSession: true,
-                Source: new MediaSource(appId, AppName(appId)),
+                Source: new MediaSource(appId, appName),
                 Title: NullIfEmpty(props?.Title),
                 Artist: NullIfEmpty(props?.Artist) ?? NullIfEmpty(props?.AlbumArtist),
                 Album: NullIfEmpty(props?.AlbumTitle),
@@ -177,7 +210,7 @@ internal sealed class MediaPanel : PanelProvider, IDisposable
                 CanPause: controls.IsPauseEnabled,
                 CanNext: controls.IsNextEnabled,
                 CanPrevious: controls.IsPreviousEnabled,
-                CanSeek: controls.IsPlaybackPositionEnabled && duration > 0,
+                CanSeek: canSeek,
                 CanShuffle: controls.IsShuffleEnabled,
                 CanRepeat: controls.IsRepeatEnabled,
                 Shuffle: playback.IsShuffleActive,
@@ -188,7 +221,11 @@ internal sealed class MediaPanel : PanelProvider, IDisposable
                     MediaPlaybackAutoRepeatMode.None => "none",
                     _ => null,
                 },
-                Sessions: sources));
+                Sessions: sources,
+                IsPodcast: podcast,
+                CanSkip: canSeek || controls.IsRewindEnabled || controls.IsFastForwardEnabled,
+                CanChangeRate: controls.IsPlaybackRateEnabled,
+                Rate: playback.PlaybackRate));
         }
         finally
         {
@@ -243,6 +280,12 @@ internal sealed class MediaPanel : PanelProvider, IDisposable
                 var start = s!.GetTimelineProperties().StartTime;
                 ok = await s.TryChangePlaybackPositionAsync((start + TimeSpan.FromSeconds(Math.Max(0, args.Double("seconds")))).Ticks);
                 break;
+            case "skip":
+                ok = await SkipAsync(s!, args.Double("seconds"));
+                break;
+            case "rate":
+                ok = await s!.TryChangePlaybackRateAsync(Math.Clamp(args.Double("rate"), 0.5, 3.0));
+                break;
             case "shuffle":
                 ok = await s!.TryChangeShuffleActiveAsync(args.Bool("on", !(s.GetPlaybackInfo().IsShuffleActive ?? false)));
                 break;
@@ -274,7 +317,30 @@ internal sealed class MediaPanel : PanelProvider, IDisposable
         return null;
     }
 
-    /// <summary>"SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" → "Spotify"; "msedge.exe" → "Microsoft Edge".</summary>
+    /// <summary>Jump back or ahead: by position where the player allows it, otherwise with its own
+    /// rewind / fast-forward (which jump by however much the player decides).</summary>
+    private async Task<bool> SkipAsync(Session s, double seconds)
+    {
+        var timeline = s.GetTimelineProperties();
+        var playback = s.GetPlaybackInfo();
+        var controls = playback.Controls;
+        if (controls.IsPlaybackPositionEnabled && timeline.EndTime > timeline.StartTime)
+        {
+            var position = timeline.Position;
+            if (playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing && timeline.LastUpdatedTime.Year > 2000)
+                position += DateTimeOffset.Now - timeline.LastUpdatedTime;
+            var target = position + TimeSpan.FromSeconds(seconds);
+            if (target < timeline.StartTime) target = timeline.StartTime;
+            if (target > timeline.EndTime) target = timeline.EndTime;
+            return await s.TryChangePlaybackPositionAsync(target.Ticks);
+        }
+        if (seconds < 0 && controls.IsRewindEnabled) return await s.TryRewindAsync();
+        if (seconds > 0 && controls.IsFastForwardEnabled) return await s.TryFastForwardAsync();
+        throw new PanelActionException($"{AppName(s.SourceAppUserModelId)} doesn't let Windows jump within what's playing.");
+    }
+
+    /// <summary>"SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" → "Spotify"; "msedge.exe" → "Microsoft Edge";
+    /// a web app installed from Edge or Chrome → its Start menu name ("Apple Podcasts").</summary>
     private string AppName(string appId)
     {
         lock (_appNames)
@@ -293,6 +359,8 @@ internal sealed class MediaPanel : PanelProvider, IDisposable
         }
         catch { /* not a packaged app */ }
 
+        if (StartMenuName(appId) is { } listed) return listed;
+
         var exe = appId.Contains('!') ? appId[(appId.LastIndexOf('!') + 1)..] : appId;
         exe = Path.GetFileNameWithoutExtension(exe);
         try
@@ -309,6 +377,35 @@ internal sealed class MediaPanel : PanelProvider, IDisposable
         }
         catch { }
         return exe.Length > 0 ? char.ToUpperInvariant(exe[0]) + exe[1..] : appId;
+    }
+
+    private static Dictionary<string, string>? _startApps;
+    private static DateTime _startAppsAt;
+
+    /// <summary>The name Start shows for an app id. Web apps installed from Edge or Chrome are
+    /// listed there under their own name, though the browser plays their media.</summary>
+    private static string? StartMenuName(string appId)
+    {
+        try
+        {
+            if (_startApps is null || (!_startApps.ContainsKey(appId) && DateTime.UtcNow - _startAppsAt > TimeSpan.FromMinutes(5)))
+            {
+                var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var type = Type.GetTypeFromProgID("Shell.Application");
+                if (type is null) return null;
+                dynamic shell = Activator.CreateInstance(type)!;
+                dynamic folder = shell.NameSpace("shell:AppsFolder");
+                foreach (dynamic item in folder.Items())
+                {
+                    string? path = item.Path, name = item.Name;
+                    if (!string.IsNullOrEmpty(path) && !string.IsNullOrEmpty(name)) map[path] = name;
+                }
+                _startApps = map;
+                _startAppsAt = DateTime.UtcNow;
+            }
+            return _startApps.TryGetValue(appId, out var found) ? found : null;
+        }
+        catch { return null; }
     }
 
     private static string? NullIfEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;
