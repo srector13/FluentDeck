@@ -228,7 +228,7 @@ private struct SettingMenu<Value: Hashable>: View {
             .font(.system(size: 13))
             .foregroundStyle(theme.textPrimary)
             .padding(.horizontal, 12)
-            .frame(minWidth: 180, minHeight: 34)
+            .frame(width: 220, height: 34)
             .fieldBox()
         }
         .accessibilityLabel(title)
