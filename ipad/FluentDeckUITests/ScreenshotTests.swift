@@ -292,12 +292,14 @@ final class ScreenshotTests: XCTestCase {
     /// Taps a button in the top bar. If what it opens hasn't come up, the tap is logged as lost
     /// (so a run shows whether taps against the top edge go missing) and tried once more.
     private func tapTopBar(_ button: XCUIElement, expecting result: XCUIElement) {
+        let app = XCUIApplication()
         let label = button.label
         button.tap()
         if !result.waitForExistence(timeout: 5) {
-            print("TOP-BAR-TAP-LOST: \(label)")
-            shot("debug-tap-lost-\(label)")
+            print("TOP-BAR-TAP-LOST: \(label) at \(button.frame)\n\(app.debugDescription)")
+            shot("98-debug-tap-lost-\(label)")
             button.tap()
+            if !result.waitForExistence(timeout: 5) { shot("99-debug-tap-lost-again-\(label)") }
         }
     }
 
