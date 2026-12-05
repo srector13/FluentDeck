@@ -395,3 +395,85 @@ struct SegmentedBar<ID: Hashable>: View {
         }
     }
 }
+
+// MARK: - Flyout
+
+/// A menu as a Windows flyout: a popover that drops below its button, where every row needs a
+/// tap of its own. Used in the top bar, where iOS's own menus open over the button they come
+/// from and the end of the same tap can choose whatever row lands under the finger.
+struct FlyoutMenu<Label: View>: View {
+    let items: () -> [ActionItem]
+    var accessibilityLabel: String
+    @ViewBuilder let label: () -> Label
+    @State private var open = false
+
+    var body: some View {
+        Button { open = true } label: { label() }
+            .buttonStyle(.plain)
+            .accessibilityLabel(accessibilityLabel)
+            .popover(isPresented: $open, arrowEdge: .top) {
+                FlyoutList(items: items()) { perform in
+                    open = false
+                    // Let the flyout leave before an action presents a dialog of its own.
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 350_000_000)
+                        perform()
+                    }
+                }
+                .presentationCompactAdaptation(.popover)
+            }
+    }
+}
+
+private struct FlyoutList: View {
+    let items: [ActionItem]
+    let choose: (@escaping () -> Void) -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(items) { item in
+                switch item.kind {
+                case let .header(title):
+                    Text(title)
+                        .font(.system(size: 12))
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(2)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 8)
+                        .padding(.bottom, 4)
+                case .separator:
+                    Rectangle().fill(theme.divider).frame(height: 1).padding(.vertical, 4)
+                case let .action(title, symbol, checked, destructive, perform):
+                    Button { choose(perform) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: checked == true ? "checkmark" : symbol ?? "circle")
+                                .font(.system(size: 15))
+                                .frame(width: 20)
+                                .opacity(symbol == nil && checked != true ? 0 : 1)
+                            Text(title).font(.system(size: 14))
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(destructive ? theme.critical : theme.textPrimary)
+                        .padding(.horizontal, 14)
+                        .frame(height: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(FlyoutRowStyle())
+                    .accessibilityLabel(title)
+                }
+            }
+        }
+        .padding(.vertical, 6)
+        .frame(width: 280)
+    }
+}
+
+private struct FlyoutRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                .fill(Color.white.opacity(configuration.isPressed ? 0.08 : 0))
+                .padding(.horizontal, 6))
+    }
+}

@@ -331,15 +331,13 @@ private struct HostMenu: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Menu {
-            Section(status) {
-                Button { app.promptRenamePC() } label: { Label("Rename…", systemImage: "pencil") }
-                Button { app.switchHost() } label: { Label("Switch PC…", systemImage: "arrow.left.arrow.right") }
-                Button(role: .destructive) { app.forgetCurrentHost() } label: {
-                    Label("Forget \(app.connection.hostName)", systemImage: "xmark.circle")
-                }
-            }
-        } label: {
+        FlyoutMenu(items: {
+            [.header(status),
+             .action("Rename…", symbol: "pencil") { app.promptRenamePC() },
+             .action("Switch PC…", symbol: "arrow.left.arrow.right") { app.switchHost() },
+             .separator,
+             .action("Forget \(app.connection.hostName)", symbol: "xmark.circle", destructive: true) { app.forgetCurrentHost() }]
+        }, accessibilityLabel: "\(app.connection.hostName), \(app.connection.isConnected ? "connected" : "reconnecting")") {
             HStack(spacing: 8) {
                 StatusDot(color: app.connection.isConnected ? theme.success : theme.caution)
                 Text(app.connection.hostName)
@@ -350,8 +348,8 @@ private struct HostMenu: View {
             .padding(.horizontal, 14)
             .frame(height: 36)
             .background { ModuleSurface(radius: 18) }
+            .contentShape(Rectangle())
         }
-        .accessibilityLabel("\(app.connection.hostName), \(app.connection.isConnected ? "connected" : "reconnecting")")
     }
 
     /// The PC's battery and load, when it reports them.
@@ -392,14 +390,13 @@ private struct BoardMenu: View {
     }
 
     var body: some View {
-        ActionMenu(items: { items }) {
+        FlyoutMenu(items: { items }, accessibilityLabel: "More") {
             Image(systemName: "ellipsis")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(theme.textPrimary.opacity(0.85))
-                .frame(width: 36, height: 34)
+                .frame(width: 52, height: 34)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel("More")
     }
 }
 
