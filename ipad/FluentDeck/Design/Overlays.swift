@@ -125,6 +125,13 @@ final class OverlayCenter {
     /// The top bar's flyout that is open, if any. The root view draws it under the bar.
     var flyout: Flyout?
 
+    /// Opens the flyout with this id, or closes it if it is the one open.
+    func toggleFlyout(_ id: String, leading: Bool = false, items: () -> [ActionItem]) {
+        withAnimation(.snappy(duration: 0.2)) {
+            flyout = flyout?.id == id ? nil : Flyout(id: id, items: items(), leading: leading)
+        }
+    }
+
     struct Flyout: Identifiable {
         let id: String
         var items: [ActionItem]
@@ -422,9 +429,7 @@ struct FlyoutMenu<Label: View>: View {
 
     var body: some View {
         BarControl(accessibilityLabel: accessibilityLabel, selected: overlays.flyout?.id == id, action: {
-            withAnimation(.snappy(duration: 0.2)) {
-                overlays.flyout = overlays.flyout?.id == id ? nil : .init(id: id, items: items(), leading: leading)
-            }
+            overlays.toggleFlyout(id, leading: leading, items: items)
         }, label: label)
     }
 }

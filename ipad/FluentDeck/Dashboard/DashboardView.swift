@@ -28,6 +28,7 @@ struct DashboardView: View {
 /// the desktop. While customizing it says so and offers Done.
 private struct TopBar: View {
     @Environment(AppModel.self) private var app
+    @Environment(OverlayCenter.self) private var overlays
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -49,15 +50,14 @@ private struct TopBar: View {
                 HStack {
                     HostMenu()
                     Spacer()
-                    HStack(spacing: 2) {
-                        BarButton(symbol: "plus", label: "Add widgets") { app.showWidgetPicker() }
-                        BarButton(symbol: "pencil", label: "Customize") { withAnimation(.snappy) { app.editing = true } }
-                        BoardMenu()
-                        BarButton(symbol: "gearshape", label: "Settings") { app.showSettings() }
-                            .accessibilityIdentifier("settings-button")
-                    }
-                    .padding(3)
-                    .background { ModuleSurface(radius: 10) }
+                    BarIconGroup(icons: [
+                        BarIcon(symbol: "plus", label: "Add widgets") { app.showWidgetPicker() },
+                        BarIcon(symbol: "pencil", label: "Customize") { withAnimation(.snappy) { app.editing = true } },
+                        BarIcon(symbol: "ellipsis", label: "More", weight: .semibold, selected: overlays.flyout?.id == "more") {
+                            overlays.toggleFlyout("more") { boardMenuItems(app) }
+                        },
+                        BarIcon(symbol: "gearshape", label: "Settings", identifier: "settings-button") { app.showSettings() },
+                    ])
                 }
             }
         }
@@ -68,20 +68,63 @@ private struct TopBar: View {
     }
 }
 
-/// An icon button in the top bar's glass group.
-private struct BarButton: View {
-    let symbol: String
-    let label: String
+/// One icon in the top bar's glass group.
+private struct BarIcon {
+    var symbol: String
+    var label: String
+    var weight: Font.Weight = .medium
+    var identifier: String?
+    var selected = false
     let action: () -> Void
+}
+
+/// The top bar's icons on one glass pill. The pill is a single touch target that works out which
+/// icon a touch is over from where it lands. As separate buttons, a tap at the middle of one icon
+/// sometimes went to its neighbour (UI tests on iPadOS 26 opened More from Customize's centre and
+/// Settings from More's), since iOS matches a fingertip to nearby small targets loosely.
+private struct BarIconGroup: View {
+    let icons: [BarIcon]
     @Environment(\.theme) private var theme
+    @State private var pressed: Int?
+    private let slot: CGFloat = 52
+    private let gap: CGFloat = 2
+    private let inset: CGFloat = 3
 
     var body: some View {
-        BarControl(accessibilityLabel: label, action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(theme.textPrimary.opacity(0.85))
-                .frame(width: 36, height: 34)
+        let shape = RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+        HStack(spacing: gap) {
+            ForEach(Array(icons.enumerated()), id: \.offset) { i, icon in
+                Image(systemName: icon.symbol)
+                    .font(.system(size: 15, weight: icon.weight))
+                    .foregroundStyle(theme.textPrimary.opacity(0.85))
+                    .frame(width: slot, height: 34)
+                    .background(shape.fill(pressed == i || icon.selected ? theme.controlFill : .clear))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(icon.label)
+                    .accessibilityIdentifier(icon.identifier ?? icon.symbol)
+                    .accessibilityAddTraits(icon.selected ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { icon.action() }
+            }
         }
+        .padding(inset)
+        .background { ModuleSurface(radius: 10) }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                .onChanged { drag in pressed = index(at: drag.location) }
+                .onEnded { drag in
+                    pressed = nil
+                    // Acts on lifting over the icon the touch went down on; sliding off cancels.
+                    if let i = index(at: drag.startLocation), index(at: drag.location) == i { icons[i].action() }
+                }
+        )
+        .animation(.easeOut(duration: 0.1), value: pressed)
+    }
+
+    private func index(at point: CGPoint) -> Int? {
+        let x = point.x - inset
+        guard x >= -inset, point.y >= -16, point.y <= 34 + inset * 2 + 16 else { return nil }
+        return min(max(Int(x / (slot + gap)), 0), icons.count - 1)
     }
 }
 
@@ -363,25 +406,12 @@ private struct HostMenu: View {
 }
 
 /// Board actions and app settings, under the toolbar's "more" button.
-private struct BoardMenu: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.theme) private var theme
-
-    private var items: [ActionItem] {
-        let layout = app.layout
-        var items: [ActionItem] = []
-        if let board = layout.selectedBoard {
-            items += boardItems(board)
-            items.append(.separator)
-        }
-        items += [.action("New board", symbol: "plus.rectangle.on.rectangle") { withAnimation(.snappy) { layout.addBoard() } },
-                  .separator, .action("Settings…", symbol: "gearshape") { app.showSettings() }]
-        return items
-    }
-
-    private func boardItems(_ board: Board) -> [ActionItem] {
-        let layout = app.layout
-        var items: [ActionItem] = [.header("This board"), .action("Rename…", symbol: "pencil") { app.promptRename(board) }]
+@MainActor
+private func boardMenuItems(_ app: AppModel) -> [ActionItem] {
+    let layout = app.layout
+    var items: [ActionItem] = []
+    if let board = layout.selectedBoard {
+        items += [.header("This board"), .action("Rename…", symbol: "pencil") { app.promptRename(board) }]
         if app.connection.hostProvides("apps") {
             let count = board.apps?.count ?? 0
             items.append(.action(count > 0 ? "Show for Apps (\(count))…" : "Show for Apps…", symbol: "macwindow.badge.plus") {
@@ -393,18 +423,11 @@ private struct BoardMenu: View {
         if layout.boards.count > 1 {
             items.append(.action("Delete board", symbol: "trash", destructive: true) { withAnimation(.snappy) { layout.deleteBoard(board.id) } })
         }
-        return items
+        items.append(.separator)
     }
-
-    var body: some View {
-        FlyoutMenu(id: "more", items: { items }, accessibilityLabel: "More") {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(theme.textPrimary.opacity(0.85))
-                .frame(width: 36, height: 34)
-                .contentShape(Rectangle())
-        }
-    }
+    items += [.action("New board", symbol: "plus.rectangle.on.rectangle") { withAnimation(.snappy) { layout.addBoard() } },
+              .separator, .action("Settings…", symbol: "gearshape") { app.showSettings() }]
+    return items
 }
 
 /// The app's mark: a tinted tile with a 3×2 grid of deck keys (matches the PC tray icon).
