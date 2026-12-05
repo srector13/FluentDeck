@@ -108,14 +108,13 @@ final class ScreenshotTests: XCTestCase {
         sleep(3)
         shot("15-key-saved")
 
-        // 16. Settings, from the toolbar's More menu, switched to a solid background colour. The
+        // 16. Settings, from the gear in the top bar, switched to a solid background colour. The
         // colour stays chosen for the rest of the run.
         launch(app, connected(board: 0), orientation: .landscapeLeft)
         waitForDashboard(app)
-        app.buttons["More"].firstMatch.tap()
-        let settingsItem = app.buttons["Settings…"].firstMatch
-        XCTAssertTrue(settingsItem.waitForExistence(timeout: 10), "More menu has no Settings")
-        settingsItem.tap()
+        let settingsButton = app.buttons["settings-button"].firstMatch
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 10), "Top bar has no Settings button")
+        settingsButton.tap()
         let settingsTitle = app.staticTexts["FluentDeck Settings"]
         XCTAssertTrue(settingsTitle.waitForExistence(timeout: 10), "Settings did not open")
         sleep(2)

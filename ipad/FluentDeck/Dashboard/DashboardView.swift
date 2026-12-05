@@ -52,6 +52,7 @@ private struct TopBar: View {
                         BarButton(symbol: "pencil", label: "Customize") { withAnimation(.snappy) { app.editing = true } }
                         if let board = app.layout.selectedBoard { BoardMenu(board: board) }
                         BarButton(symbol: "gearshape", label: "Settings") { app.showSettings() }
+                            .accessibilityIdentifier("settings-button")
                     }
                     .padding(3)
                     .background { ModuleSurface(radius: 10) }

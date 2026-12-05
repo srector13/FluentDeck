@@ -217,7 +217,10 @@ private struct DeckKey: View {
     private var showsLabel: Bool { settings.keyLabels && side >= 76 && !button.label.isEmpty }
     private var detail: String? {
         guard settings.keyDetails, showsLabel, side >= 100 else { return nil }
-        if let d = button.detail, !d.isEmpty { return d }
+        if let d = button.detail, !d.isEmpty {
+            // "Desktop 1" under "Desktop 1" says nothing.
+            return d.caseInsensitiveCompare(button.label) == .orderedSame ? nil : d
+        }
         switch button.kind {
         case "keys": return "Hotkey"
         case "launch": return "Open app"
@@ -271,7 +274,7 @@ private struct DeckKey: View {
     /// The symbol or picture, then the name and what the key does.
     @ViewBuilder
     private func face(on: Bool, ink: Color, shape: RoundedRectangle) -> some View {
-        let glyph = min(max(side * 0.24, 22), 52)
+        let glyph = min(max(side * 0.2, 22), 44)
         let labelSize: CGFloat = side >= 120 ? 15 : 13
         if let icon = button.icon, button.iconFill == true {
             // A picture fills the key, as on a Stream Deck; the name sits on a shade at its foot.
