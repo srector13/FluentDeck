@@ -1,19 +1,29 @@
 import SwiftUI
 
 /// The PC's network speed, down and up, with the last minute drawn as a sparkline, and (in the
-/// large size) how full its disks are.
+/// large sizes) how full its disks are.
 struct NetworkPanel: View {
     let ctx: PanelContext
 
     static let spec = PanelSpec(
         kind: "network",
-        title: "Network & Disks",
+        title: "Network",
         summary: "Download and upload speed of the PC's main connection, with the last minute as a graph, and free space on its disks.",
         symbol: "network",
         requires: "network",
         sizes: [.small, .medium, .large, .wide],
         defaultSize: .medium,
-        view: { AnyView(NetworkPanel(ctx: $0)) })
+        view: { AnyView(NetworkPanel(ctx: $0)) },
+        subtitle: { ctx in
+            // "Ethernet · 192.168.1.20"
+            guard let n = ctx.state("network", as: NetworkState.self) else { return nil }
+            let parts = [n.adapter, n.address].compactMap { $0 }.filter { !$0.isEmpty }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        })
+
+    /// Download in light blue, upload in green, as in the mockup.
+    static let downTint = Color(hex: "#60A5FA")
+    static let upTint = Color(hex: "#4ADE80")
 
     @Environment(\.theme) private var theme
 
@@ -21,7 +31,8 @@ struct NetworkPanel: View {
         if let n = ctx.state("network", as: NetworkState.self) {
             switch ctx.size {
             case .small: small(n)
-            case .large, .wide, .tall, .huge: large(n)
+            case .large, .tall: large(n)
+            case .wide, .huge: wide(n)
             default: medium(n)
             }
         } else {
@@ -29,59 +40,64 @@ struct NetworkPanel: View {
         }
     }
 
+    /// Both speeds, with the graph under them.
     private func small(_ n: NetworkState) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Spacer(minLength: 0)
-            Rate(symbol: "arrow.down", value: n.downBps, tint: theme.accent, compact: true)
-            Rate(symbol: "arrow.up", value: n.upBps, tint: theme.success, compact: true)
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Rate(down: true, value: n.downBps, size: 22)
+                Rate(down: false, value: n.upBps, size: 22)
+            }
+            Sparkline(down: n.downHistory, up: n.upHistory)
+                .frame(maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// The speeds stacked on the left, the graph filling the rest.
     private func medium(_ n: NetworkState) -> some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 10) {
-                Rate(symbol: "arrow.down", value: n.downBps, tint: theme.accent)
-                Rate(symbol: "arrow.up", value: n.upBps, tint: theme.success)
-            }
-            .frame(width: 150, alignment: .leading)
+        HStack(spacing: 18) {
+            rates(n)
             Sparkline(down: n.downHistory, up: n.upHistory)
+                .frame(maxHeight: .infinity)
         }
     }
 
+    /// The medium layout, with the PC's disks underneath.
     private func large(_ n: NetworkState) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                Image(systemName: "network").font(.system(size: 15))
-                Text([n.adapter, n.address].compactMap { $0 }.joined(separator: " · "))
-                    .font(AppFont.caption)
-                    .lineLimit(1)
-            }
-            .foregroundStyle(theme.textSecondary)
-            HStack(spacing: 22) {
-                Rate(symbol: "arrow.down", value: n.downBps, tint: theme.accent)
-                Rate(symbol: "arrow.up", value: n.upBps, tint: theme.success)
-            }
-            Sparkline(down: n.downHistory, up: n.upHistory)
-                .frame(maxHeight: .infinity)
+        VStack(alignment: .leading, spacing: 16) {
+            medium(n)
             if !n.disks.isEmpty {
-                VStack(spacing: 10) {
-                    ForEach(n.disks.prefix(2)) { disk in
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text("Disk \(disk.name)").font(AppFont.caption.weight(.semibold))
-                                Spacer()
-                                Text(String(format: "%.0f GB free of %.0f", disk.freeGb, disk.totalGb)).font(AppFont.caption)
-                                    .foregroundStyle(theme.textSecondary)
-                            }
-                            .foregroundStyle(theme.textPrimary)
-                            LevelBar(value: disk.totalGb > 0 ? 1 - disk.freeGb / disk.totalGb : 0,
-                                     tint: disk.totalGb > 0 && disk.freeGb / disk.totalGb < 0.1 ? theme.critical : .white)
-                        }
-                    }
+                VStack(spacing: 12) {
+                    ForEach(n.disks.prefix(3)) { disk in DiskBar(disk: disk) }
                 }
+                .padding(.top, 12)
+                .overlay(alignment: .top) { Rectangle().fill(theme.divider).frame(height: 1) }
             }
         }
+    }
+
+    /// Speeds and disks on the left, a wide graph on the right.
+    private func wide(_ n: NetworkState) -> some View {
+        HStack(spacing: 24) {
+            VStack(alignment: .leading, spacing: 16) {
+                rates(n)
+                Spacer(minLength: 0)
+                VStack(spacing: 12) {
+                    ForEach(n.disks.prefix(3)) { disk in DiskBar(disk: disk) }
+                }
+            }
+            .frame(width: 250)
+            Sparkline(down: n.downHistory, up: n.upHistory)
+                .frame(maxHeight: .infinity)
+        }
+    }
+
+    private func rates(_ n: NetworkState) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Rate(down: true, value: n.downBps, size: 30)
+            Rate(down: false, value: n.upBps, size: 30)
+        }
+        .fixedSize()
     }
 
     /// "12.4 Mb/s", the way connection speeds are quoted (bits, not bytes).
@@ -97,32 +113,54 @@ struct NetworkPanel: View {
 }
 
 private struct Rate: View {
-    let symbol: String
+    let down: Bool
     let value: Double
-    let tint: Color
-    var compact = false
+    var size: CGFloat
     @Environment(\.theme) private var theme
 
     var body: some View {
         let f = NetworkPanel.format(value)
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: symbol)
-                .font(.system(size: compact ? 13 : 15, weight: .bold))
-                .foregroundStyle(tint)
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(down ? "↓" : "↑")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(down ? NetworkPanel.downTint : NetworkPanel.upTint)
             Text(f.value)
-                .font(.system(size: compact ? 22 : 30, weight: .semibold, design: .rounded))
+                .font(.system(size: size, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(theme.textPrimary)
                 .contentTransition(.numericText())
             Text(f.unit)
-                .font(AppFont.caption)
+                .font(.system(size: 11.5))
                 .foregroundStyle(theme.textSecondary)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .animation(.easeOut(duration: 0.3), value: f.value)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(symbol == "arrow.down" ? "Download" : "Upload") \(f.value) \(f.unit)")
+        .accessibilityLabel("\(down ? "Download" : "Upload") \(f.value) \(f.unit)")
+    }
+}
+
+/// A disk's name, free space and how full it is.
+private struct DiskBar: View {
+    let disk: NetworkState.Disk
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let used = disk.totalGb > 0 ? 1 - disk.freeGb / disk.totalGb : 0
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("Disk \(disk.name)").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.textPrimary)
+                Spacer()
+                Text(String(format: "%.0f GB free of %.0f", disk.freeGb, disk.totalGb))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(theme.textSecondary)
+                    .monospacedDigit()
+            }
+            .lineLimit(1)
+            LevelBar(value: used, tint: used > 0.9 ? theme.critical : .white)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -130,16 +168,17 @@ private struct Rate: View {
 private struct Sparkline: View {
     let down: [Double]
     let up: [Double]
-    @Environment(\.theme) private var theme
 
     var body: some View {
         GeometryReader { g in
             let peak = max(1, (down + up).max() ?? 1)
+            let downTint = NetworkPanel.downTint
+            let upTint = NetworkPanel.upTint
             ZStack {
                 area(down, peak: peak, in: g.size)
-                    .fill(LinearGradient(colors: [theme.accent.opacity(0.45), theme.accent.opacity(0.05)], startPoint: .top, endPoint: .bottom))
-                line(down, peak: peak, in: g.size).stroke(theme.accent, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-                line(up, peak: peak, in: g.size).stroke(theme.success, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                    .fill(LinearGradient(colors: [downTint.opacity(0.32), downTint.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                line(down, peak: peak, in: g.size).stroke(downTint, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                line(up, peak: peak, in: g.size).stroke(upTint, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
         }
         .frame(minHeight: 40)

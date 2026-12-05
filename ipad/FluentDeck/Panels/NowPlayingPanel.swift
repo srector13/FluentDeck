@@ -526,7 +526,9 @@ private struct TransportRow: View {
                     .opacity(m.canNext ? 1 : 0)
             }
         }
-        .padding(.horizontal, prominent ? -6 : -10)
+        // The speed chip's edge, or the outer glyphs, meet the card's edges.
+        .padding(.leading, prominent ? 0 : -10)
+        .padding(.trailing, -10)
         .frame(maxWidth: .infinity)
     }
 }

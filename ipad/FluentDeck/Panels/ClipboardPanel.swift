@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 import UIKit
 
@@ -14,48 +15,63 @@ struct ClipboardPanel: View {
         requires: "clipboard",
         sizes: [.small, .medium, .large],
         defaultSize: .medium,
-        view: { AnyView(ClipboardPanel(ctx: $0)) })
+        view: { AnyView(ClipboardPanel(ctx: $0)) },
+        // What happened last: "Sent “Ticket #4821 notes”".
+        subtitle: { ctx in ClipboardStatus.shared.messages[ctx.instance.id] })
 
     @Environment(\.theme) private var theme
-    @State private var status: String?
+    @Environment(AppSettings.self) private var settings
     @State private var busy = false
 
+    /// The soft violet of the tiles' icons.
+    private static let iconTint = Color(hex: "#C4B5FD")
+
+    /// The last thing that happened, shown in the header (or above the tiles without one).
+    private var status: String? {
+        get { ClipboardStatus.shared.messages[ctx.instance.id] }
+        nonmutating set { ClipboardStatus.shared.set(newValue, for: ctx.instance.id) }
+    }
+
     var body: some View {
-        let compact = ctx.size == .small
+        // Three tiles across a medium card; down a small or large one.
+        let across = ctx.size == .medium
         VStack(alignment: .leading, spacing: 10) {
-            if !compact {
-                HStack(spacing: 8) {
-                    Image(systemName: "doc.on.clipboard").font(.system(size: 14))
-                    Text(status ?? "Clipboard").font(AppFont.caption).lineLimit(1)
-                }
-                .foregroundStyle(theme.textSecondary)
-                .animation(.easeOut, value: status)
+            if !settings.widgetHeaders, let status {
+                Text(status)
+                    .font(AppFont.caption)
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
             }
-            let layout = ctx.size == .medium ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 10))
+            let layout = across ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: ctx.size == .small ? 8 : 10))
             layout {
-                action("Send to PC", symbol: "arrow.up.doc", compact: compact) { send(paste: false) }
-                action("Paste on PC", symbol: "doc.on.clipboard", compact: compact) { send(paste: true) }
-                action("Copy from PC", symbol: "arrow.down.doc", compact: compact) { fetch() }
+                action("Send to PC", symbol: "arrow.up.doc") { send(paste: false) }
+                action("Paste on PC", symbol: "doc.on.clipboard") { send(paste: true) }
+                action("Copy from PC", symbol: "arrow.down.doc") { fetch() }
             }
             .frame(maxHeight: .infinity)
         }
         .disabled(busy)
+        .opacity(busy ? 0.6 : 1)
+        .animation(.easeOut(duration: 0.15), value: busy)
     }
 
-    private func action(_ title: String, symbol: String, compact: Bool, perform: @escaping () -> Void) -> some View {
-        Button(action: perform) {
-            VStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: compact ? 16 : 20, weight: .medium))
-                if !compact {
-                    Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                }
+    /// A key-like tile: the icon over its label, or beside it in the small size's short rows.
+    private func action(_ title: String, symbol: String, perform: @escaping () -> Void) -> some View {
+        let inline = ctx.size == .small
+        let layout = inline ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 10))
+        return Button(action: perform) {
+            layout {
+                Image(systemName: symbol)
+                    .font(.system(size: inline ? 17 : 30, weight: .light))
+                    .foregroundStyle(Self.iconTint)
+                Text(title)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(theme.textPrimary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(theme.controlFill))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, 8)
         }
-        .buttonStyle(DimOnPress())
+        .buttonStyle(TileButtonStyle())
         .accessibilityLabel(title)
     }
 
@@ -65,7 +81,7 @@ struct ClipboardPanel: View {
             status = "Nothing to send: copy some text on the iPad first"
             return
         }
-        run(paste ? "Pasted \(Self.describe(text)) on the PC" : "Sent \(Self.describe(text)) to the PC") {
+        run(paste ? "Pasted \(Self.describe(text))" : "Sent \(Self.describe(text))") {
             _ = try await ctx.connection.invoke("clipboard", "setText", ["text": .string(text), "paste": .bool(paste)])
         }
     }
@@ -78,7 +94,7 @@ struct ClipboardPanel: View {
                 status = "The PC's clipboard has no text"
             } else {
                 UIPasteboard.general.string = text
-                status = "Copied \(Self.describe(text)) from the PC"
+                status = "Copied \(Self.describe(text))"
             }
         }
     }
@@ -100,6 +116,18 @@ struct ClipboardPanel: View {
     static func describe(_ text: String) -> String {
         let oneLine = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
         return oneLine.count <= 24 ? "“\(oneLine)”" : "\(text.count) characters"
+    }
+}
+
+/// The last thing each Clipboard widget did, by widget, so its header can say it.
+@MainActor
+@Observable
+final class ClipboardStatus {
+    static let shared = ClipboardStatus()
+    private(set) var messages: [UUID: String] = [:]
+
+    func set(_ message: String?, for tile: UUID) {
+        messages[tile] = message
     }
 }
 
