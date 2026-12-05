@@ -331,7 +331,7 @@ private struct HostMenu: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        FlyoutMenu(items: {
+        FlyoutMenu(id: "host", items: {
             [.header(status),
              .action("Rename…", symbol: "pencil") { app.promptRenamePC() },
              .action("Switch PC…", symbol: "arrow.left.arrow.right") { app.switchHost() },
@@ -390,7 +390,7 @@ private struct BoardMenu: View {
     }
 
     var body: some View {
-        FlyoutMenu(items: { items }, accessibilityLabel: "More") {
+        FlyoutMenu(id: "more", items: { items }, accessibilityLabel: "More") {
             Image(systemName: "ellipsis")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(theme.textPrimary.opacity(0.85))

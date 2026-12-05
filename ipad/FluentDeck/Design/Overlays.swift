@@ -122,6 +122,9 @@ final class OverlayCenter {
     var dialog: Dialog?
     /// The drawer on screen, if any. The root view slides it up from the bottom edge.
     var drawer: Drawer?
+    /// The top bar's flyout that is open ("host", "more"), if any. Kept here rather than in the
+    /// view, so the flyout stays up while the board under it redraws.
+    var flyout: String?
 
     func present<V: View>(size: SheetSize = .fitted, @ViewBuilder _ content: () -> V) {
         dialog = Dialog(size: size, content: AnyView(content()))
@@ -402,18 +405,22 @@ struct SegmentedBar<ID: Hashable>: View {
 /// tap of its own. Used in the top bar, where iOS's own menus open over the button they come
 /// from and the end of the same tap can choose whatever row lands under the finger.
 struct FlyoutMenu<Label: View>: View {
+    /// Which flyout this is, so only one is open at a time.
+    let id: String
     let items: () -> [ActionItem]
     var accessibilityLabel: String
     @ViewBuilder let label: () -> Label
-    @State private var open = false
+    @Environment(OverlayCenter.self) private var overlays
 
     var body: some View {
-        Button { open = true } label: { label() }
+        let open = Binding(get: { overlays.flyout == id },
+                           set: { if !$0, overlays.flyout == id { overlays.flyout = nil } })
+        Button { overlays.flyout = id } label: { label() }
             .buttonStyle(.plain)
             .accessibilityLabel(accessibilityLabel)
-            .popover(isPresented: $open, arrowEdge: .top) {
+            .popover(isPresented: open, arrowEdge: .top) {
                 FlyoutList(items: items()) { perform in
-                    open = false
+                    overlays.flyout = nil
                     // Let the flyout leave before an action presents a dialog of its own.
                     Task { @MainActor in
                         try? await Task.sleep(nanoseconds: 350_000_000)

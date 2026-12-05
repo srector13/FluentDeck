@@ -151,7 +151,14 @@ final class ScreenshotTests: XCTestCase {
         // 20. Choosing the apps that bring the Desk board up.
         app.buttons["More"].firstMatch.tap()
         let showFor = app.buttons["Show for Apps…"].firstMatch
-        if !showFor.waitForExistence(timeout: 10) { print("MORE-MENU-DEBUG\n\(app.debugDescription)") }
+        if !showFor.waitForExistence(timeout: 10) {
+            // Record what is on screen, then try once more, to tell a lost tap from a menu that
+            // never shows.
+            shot("20-debug-more-missing")
+            print("MORE-MENU-DEBUG\n\(app.debugDescription)")
+            app.buttons["More"].firstMatch.tap()
+            if !showFor.waitForExistence(timeout: 5) { shot("20-debug-more-second-tap") }
+        }
         XCTAssertTrue(showFor.exists, "More menu has no Show for Apps")
         showFor.tap()
         let horizon = app.buttons["Omnissa Horizon Client"].firstMatch
