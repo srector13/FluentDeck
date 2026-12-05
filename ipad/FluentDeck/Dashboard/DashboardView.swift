@@ -371,31 +371,28 @@ private struct BoardMenu: View {
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
-    var body: some View {
+    private var items: [ActionItem] {
         let layout = app.layout
-        Menu {
-            Section("This board") {
-                Button { app.promptRename(board) } label: { Label("Rename…", systemImage: "pencil") }
-                if app.connection.hostProvides("apps") {
-                    Button { app.promptBoardApps(board) } label: {
-                        Label(board.apps?.isEmpty == false ? "Show for Apps (\(board.apps!.count))…" : "Show for Apps…", systemImage: "macwindow.badge.plus")
-                    }
-                }
-                Button { withAnimation(.snappy) { layout.moveBoard(board.id, by: -1) } } label: { Label("Move left", systemImage: "arrow.left") }
-                Button { withAnimation(.snappy) { layout.moveBoard(board.id, by: 1) } } label: { Label("Move right", systemImage: "arrow.right") }
-                if layout.boards.count > 1 {
-                    Button(role: .destructive) { withAnimation(.snappy) { layout.deleteBoard(board.id) } } label: {
-                        Label("Delete board", systemImage: "trash")
-                    }
-                }
-            }
-            Section {
-                Button { withAnimation(.snappy) { layout.addBoard() } } label: { Label("New board", systemImage: "plus.rectangle.on.rectangle") }
-            }
-            Section {
-                Button { app.showSettings() } label: { Label("Settings…", systemImage: "gearshape") }
-            }
-        } label: {
+        let board = board
+        var items: [ActionItem] = [.header("This board"), .action("Rename…", symbol: "pencil") { app.promptRename(board) }]
+        if app.connection.hostProvides("apps") {
+            let count = board.apps?.count ?? 0
+            items.append(.action(count > 0 ? "Show for Apps (\(count))…" : "Show for Apps…", symbol: "macwindow.badge.plus") {
+                app.promptBoardApps(board)
+            })
+        }
+        items.append(.action("Move left", symbol: "arrow.left") { withAnimation(.snappy) { layout.moveBoard(board.id, by: -1) } })
+        items.append(.action("Move right", symbol: "arrow.right") { withAnimation(.snappy) { layout.moveBoard(board.id, by: 1) } })
+        if layout.boards.count > 1 {
+            items.append(.action("Delete board", symbol: "trash", destructive: true) { withAnimation(.snappy) { layout.deleteBoard(board.id) } })
+        }
+        items += [.separator, .action("New board", symbol: "plus.rectangle.on.rectangle") { withAnimation(.snappy) { layout.addBoard() } },
+                  .separator, .action("Settings…", symbol: "gearshape") { app.showSettings() }]
+        return items
+    }
+
+    var body: some View {
+        ActionMenu(items: { items }) {
             Image(systemName: "ellipsis")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(theme.textPrimary.opacity(0.85))

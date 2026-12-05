@@ -151,7 +151,8 @@ final class ScreenshotTests: XCTestCase {
         // 20. Choosing the apps that bring the Desk board up.
         app.buttons["More"].firstMatch.tap()
         let showFor = app.buttons["Show for Apps…"].firstMatch
-        XCTAssertTrue(showFor.waitForExistence(timeout: 10), "More menu has no Show for Apps")
+        if !showFor.waitForExistence(timeout: 10) { print("MORE-MENU-DEBUG\n\(app.debugDescription)") }
+        XCTAssertTrue(showFor.exists, "More menu has no Show for Apps")
         showFor.tap()
         let horizon = app.buttons["Omnissa Horizon Client"].firstMatch
         XCTAssertTrue(horizon.waitForExistence(timeout: 10), "Running apps did not load")
