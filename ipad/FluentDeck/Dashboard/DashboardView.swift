@@ -50,7 +50,7 @@ private struct TopBar: View {
                     HStack(spacing: 2) {
                         BarButton(symbol: "plus", label: "Add widgets") { app.showWidgetPicker() }
                         BarButton(symbol: "pencil", label: "Customize") { withAnimation(.snappy) { app.editing = true } }
-                        if let board = app.layout.selectedBoard { BoardMenu(board: board) }
+                        BoardMenu()
                         BarButton(symbol: "gearshape", label: "Settings") { app.showSettings() }
                             .accessibilityIdentifier("settings-button")
                     }
@@ -365,13 +365,23 @@ private struct HostMenu: View {
 
 /// Board actions and app settings, under the toolbar's "more" button.
 private struct BoardMenu: View {
-    let board: Board
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
 
     private var items: [ActionItem] {
         let layout = app.layout
-        let board = board
+        var items: [ActionItem] = []
+        if let board = layout.selectedBoard {
+            items += boardItems(board)
+            items.append(.separator)
+        }
+        items += [.action("New board", symbol: "plus.rectangle.on.rectangle") { withAnimation(.snappy) { layout.addBoard() } },
+                  .separator, .action("Settings…", symbol: "gearshape") { app.showSettings() }]
+        return items
+    }
+
+    private func boardItems(_ board: Board) -> [ActionItem] {
+        let layout = app.layout
         var items: [ActionItem] = [.header("This board"), .action("Rename…", symbol: "pencil") { app.promptRename(board) }]
         if app.connection.hostProvides("apps") {
             let count = board.apps?.count ?? 0
@@ -384,8 +394,6 @@ private struct BoardMenu: View {
         if layout.boards.count > 1 {
             items.append(.action("Delete board", symbol: "trash", destructive: true) { withAnimation(.snappy) { layout.deleteBoard(board.id) } })
         }
-        items += [.separator, .action("New board", symbol: "plus.rectangle.on.rectangle") { withAnimation(.snappy) { layout.addBoard() } },
-                  .separator, .action("Settings…", symbol: "gearshape") { app.showSettings() }]
         return items
     }
 
@@ -394,7 +402,7 @@ private struct BoardMenu: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(theme.textPrimary.opacity(0.85))
-                .frame(width: 52, height: 34)
+                .frame(width: 36, height: 34)
                 .contentShape(Rectangle())
         }
     }

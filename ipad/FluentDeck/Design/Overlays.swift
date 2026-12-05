@@ -426,7 +426,8 @@ struct FlyoutMenu<Label: View>: View {
                 overlays.flyout = overlays.flyout?.id == id ? nil : .init(id: id, items: items(), leading: leading)
             }
         } label: { label() }
-            .buttonStyle(.plain)
+            // The same button the top bar's other icons use, which reliably takes taps there.
+            .buttonStyle(PillButtonStyle(kind: .subtle, compact: true))
             .accessibilityLabel(accessibilityLabel)
             .accessibilityAddTraits(overlays.flyout?.id == id ? .isSelected : [])
     }
