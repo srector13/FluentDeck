@@ -82,7 +82,7 @@ struct SystemPanel: View {
                     if let b = s.battery { battery(b) }
                 }
             }
-            if let processes = cache.details(for: ctx.connection.hostName)?.processes, !processes.isEmpty {
+            if let processes = cache.measured(for: ctx.connection.hostName)?.processes, !processes.isEmpty {
                 Spacer(minLength: 12)
                 ProcessTable(processes: Array(processes.prefix(3)))
             }
@@ -112,7 +112,7 @@ struct SystemPanel: View {
     /// otherwise from the last time its details were measured.
     private var disks: [DiskStat] {
         let fromNetwork = ctx.state("network", as: NetworkState.self)?.disks.map { DiskStat(name: $0.name, freeGb: $0.freeGb, totalGb: $0.totalGb) }
-        let fromDetails = cache.details(for: ctx.connection.hostName)?.disks.map { DiskStat(name: $0.name, freeGb: $0.freeGb, totalGb: $0.totalGb) }
+        let fromDetails = cache.measured(for: ctx.connection.hostName)?.disks.map { DiskStat(name: $0.name, freeGb: $0.freeGb, totalGb: $0.totalGb) }
         let all = (fromNetwork?.isEmpty == false ? fromNetwork : fromDetails) ?? []
         return all.filter { $0.name.uppercased().hasPrefix("C") } + all.filter { !$0.name.uppercased().hasPrefix("C") }
     }
@@ -167,7 +167,7 @@ final class SystemDetailsCache {
     @ObservationIgnored private var updatedAt: Date?
 
     /// The details of this PC, if they were measured.
-    func details(for host: String) -> SystemDetailsState? { host == self.host ? details : nil }
+    func measured(for host: String) -> SystemDetailsState? { host == self.host ? details : nil }
 
     /// Older than five minutes, or of another PC.
     func isStale(for host: String) -> Bool {
