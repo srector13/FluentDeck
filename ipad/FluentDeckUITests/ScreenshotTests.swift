@@ -244,7 +244,7 @@ final class ScreenshotTests: XCTestCase {
     private func connected(board: Int, reset: Bool = false) -> [String] {
         (reset ? ["-FluentDeckReset", "YES"] : [])
             + ["-FluentDeckBoard", String(board), "-FluentDeckConnect", host, "-FluentDeckPairCode", code,
-               "-FluentDeckDemoPlanner", "YES", // stand-in events and reminders; no iOS permission prompts
+               "-FluentDeckTouchProbe", "YES", "-FluentDeckDemoPlanner", "YES", // stand-in events and reminders; no iOS permission prompts
                // The DevHost's stand-in for vLLM and a GPU exporter, for the Spark widget.
                "-FluentDeckSpark", "http://\(host)/sim/vllm", "-FluentDeckSparkGPU", "http://\(host)/sim/dcgm/metrics"]
     }
@@ -296,7 +296,7 @@ final class ScreenshotTests: XCTestCase {
         let label = button.label
         button.tap()
         if result.waitForExistence(timeout: 5) { return }
-        print("TOP-BAR-TAP-LOST: \(label) at \(button.frame)")
+        print("TOP-BAR-TAP-LOST: \(label) at \(button.frame); \(probe(app))")
         shot("98-debug-tap-lost-\(label)")
         // Probe what does reach the button: a held press, then taps across it.
         button.press(forDuration: 0.25)
@@ -304,11 +304,18 @@ final class ScreenshotTests: XCTestCase {
         for dx in [0.15, 0.3, 0.7, 0.85] {
             for dy in [0.3, 0.7] {
                 button.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).tap()
-                if result.waitForExistence(timeout: 3) { print("TOP-BAR-PROBE: \(label) tap at \(dx),\(dy) works"); return }
+                if result.waitForExistence(timeout: 3) { print("TOP-BAR-PROBE: \(label) tap at \(dx),\(dy) works; \(probe(app))"); return }
+                print("TOP-BAR-PROBE: \(label) tap at \(dx),\(dy) lost; \(probe(app))")
             }
         }
         print("TOP-BAR-PROBE: \(label) nothing works\n\(app.debugDescription)")
         shot("99-debug-tap-lost-again-\(label)")
+    }
+
+    /// Where the app's window last saw a touch, and the view it hit-tested to.
+    private func probe(_ app: XCUIApplication) -> String {
+        let label = app.staticTexts["touch-probe"].firstMatch
+        return label.exists ? label.label : "no touch probe"
     }
 
     private func shot(_ name: String) {

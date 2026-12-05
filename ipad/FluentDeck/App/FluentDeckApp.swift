@@ -54,6 +54,10 @@ struct RootView: View {
                 PairingDialog()
                     .transition(.opacity)
             }
+
+            if LaunchOptions.touchProbe {
+                TouchProbe().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            }
         }
         .appScope(app, theme: theme)
         .statusBarHidden(app.showsDashboard)

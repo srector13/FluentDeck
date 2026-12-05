@@ -26,8 +26,8 @@ internal sealed class LoggingDeckExecutor(ILogger<LoggingDeckExecutor> log) : ID
     private static readonly ((byte, byte, byte) Top, (byte, byte, byte) Bottom)[] Tints =
     [
         ((0x2B, 0x88, 0xD8), (0x0B, 0x3D, 0x91)), ((0x1E, 0xD7, 0x60), (0x12, 0x80, 0x3A)),
-        ((0xF2, 0x6B, 0x3A), (0xA8, 0x32, 0x16)), ((0x8E, 0x6B, 0xF2), (0x4B, 0x2F, 0xB0)),
-        ((0xF2, 0xC0, 0x3A), (0xB0, 0x78, 0x10)), ((0xE8, 0x4A, 0x8A), (0x9A, 0x1F, 0x55)),
+        ((0xF2, 0x6B, 0x3A), (0xA8, 0x32, 0x16)), ((0x14, 0xB8, 0xA6), (0x0F, 0x76, 0x6E)),
+        ((0xF2, 0xC0, 0x3A), (0xB0, 0x78, 0x10)), ((0xEF, 0x44, 0x44), (0x99, 0x1B, 0x1B)),
     ];
 
     public IReadOnlyList<DeckApp> ListApps() =>
@@ -86,7 +86,7 @@ internal sealed class SimMediaPanel(AssetStore assets, PodcastArtwork podcastArt
     {
         _tracks =
         [
-            new("Midnight Compile", "The Refactors", "Green Builds", 214, assets.Put(Png.Gradient(300, (0xF5, 0x6E, 0x48), (0x6A, 0x1B, 0x9A)))),
+            new("Midnight Compile", "The Refactors", "Green Builds", 214, assets.Put(Png.Gradient(300, (0xF9, 0x73, 0x16), (0x9A, 0x1C, 0x1C)))),
             new("Null Pointer Blues", "Segfault Sisters", "Core Dumped", 187, assets.Put(Png.Gradient(300, (0x00, 0xB4, 0xDB), (0x00, 0x33, 0x66)))),
             new("Merge Conflict", "Rebase", "Force Push", 245, assets.Put(Png.Gradient(300, (0x43, 0xE9, 0x7B), (0x38, 0x6E, 0x3C)))),
         ];
@@ -190,7 +190,7 @@ internal sealed class SimAudioPanel(AssetStore assets) : PanelProvider
     {
         _apps["spotify"] = ("Spotify", assets.Put(Png.Gradient(64, (0x1E, 0xD7, 0x60), (0x13, 0x85, 0x3B), true)), 1.0, false);
         _apps["edge"] = ("Microsoft Edge", assets.Put(Png.Gradient(64, (0x35, 0xC1, 0xF1), (0x0C, 0x59, 0xA4), true)), 0.7, false);
-        _apps["teams"] = ("Microsoft Teams", assets.Put(Png.Gradient(64, (0x7B, 0x83, 0xEB), (0x4B, 0x53, 0xBC), true)), 0.9, false);
+        _apps["teams"] = ("Microsoft Teams", assets.Put(Png.Gradient(64, (0x5B, 0x8D, 0xEF), (0x2F, 0x5B, 0xC4), true)), 0.9, false);
         _apps["system"] = ("System sounds", null, 0.5, false);
         Emit();
         return Task.CompletedTask;
