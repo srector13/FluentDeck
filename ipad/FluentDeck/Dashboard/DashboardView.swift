@@ -331,7 +331,7 @@ private struct HostMenu: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        FlyoutMenu(id: "host", items: {
+        FlyoutMenu(id: "host", leading: true, items: {
             [.header(status),
              .action("Rename…", symbol: "pencil") { app.promptRenamePC() },
              .action("Switch PC…", symbol: "arrow.left.arrow.right") { app.switchHost() },

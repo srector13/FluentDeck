@@ -122,9 +122,15 @@ final class OverlayCenter {
     var dialog: Dialog?
     /// The drawer on screen, if any. The root view slides it up from the bottom edge.
     var drawer: Drawer?
-    /// The top bar's flyout that is open ("host", "more"), if any. Kept here rather than in the
-    /// view, so the flyout stays up while the board under it redraws.
-    var flyout: String?
+    /// The top bar's flyout that is open, if any. The root view draws it under the bar.
+    var flyout: Flyout?
+
+    struct Flyout: Identifiable {
+        let id: String
+        var items: [ActionItem]
+        /// Hangs from the bar's left end (the PC menu) rather than its right (More).
+        var leading: Bool
+    }
 
     func present<V: View>(size: SheetSize = .fitted, @ViewBuilder _ content: () -> V) {
         dialog = Dialog(size: size, content: AnyView(content()))
@@ -151,6 +157,7 @@ extension View {
     func overlaySheets<Scoped: View>(_ overlays: OverlayCenter, scope: @escaping (AnyView) -> Scoped) -> some View {
         self
             .overlay { scope(AnyView(DrawerLayer())) }
+            .overlay { scope(AnyView(FlyoutLayer())) }
             .sheet(item: Binding(get: { overlays.dialog }, set: { overlays.dialog = $0 })) { dialog in
                 scope(AnyView(DialogHost(dialog: dialog)))
             }
@@ -401,34 +408,73 @@ struct SegmentedBar<ID: Hashable>: View {
 
 // MARK: - Flyout
 
-/// A menu as a Windows flyout: a popover that drops below its button, where every row needs a
-/// tap of its own. Used in the top bar, where iOS's own menus open over the button they come
-/// from and the end of the same tap can choose whatever row lands under the finger.
+/// A menu as a Windows flyout: a card that drops below its button in the top bar, where every
+/// row needs a tap of its own. iOS's own menus and popovers don't open reliably from the very top
+/// edge of the screen (a menu grows over its button, and the end of the same tap can choose the
+/// row under the finger), so the app draws this one itself, as it does drawers.
 struct FlyoutMenu<Label: View>: View {
-    /// Which flyout this is, so only one is open at a time.
     let id: String
+    var leading = false
     let items: () -> [ActionItem]
     var accessibilityLabel: String
     @ViewBuilder let label: () -> Label
     @Environment(OverlayCenter.self) private var overlays
 
     var body: some View {
-        let open = Binding(get: { overlays.flyout == id },
-                           set: { if !$0, overlays.flyout == id { overlays.flyout = nil } })
-        Button { overlays.flyout = id } label: { label() }
+        Button {
+            withAnimation(.snappy(duration: 0.2)) {
+                overlays.flyout = overlays.flyout?.id == id ? nil : .init(id: id, items: items(), leading: leading)
+            }
+        } label: { label() }
             .buttonStyle(.plain)
             .accessibilityLabel(accessibilityLabel)
-            .popover(isPresented: open, arrowEdge: .top) {
-                FlyoutList(items: items()) { perform in
-                    overlays.flyout = nil
+            .accessibilityAddTraits(overlays.flyout?.id == id ? .isSelected : [])
+    }
+}
+
+/// Draws the open flyout under the top bar, over a clear layer that closes it when tapped.
+private struct FlyoutLayer: View {
+    @Environment(OverlayCenter.self) private var overlays
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if let flyout = overlays.flyout {
+                Color.black.opacity(0.001)
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture { close() }
+                    .accessibilityLabel("Close menu")
+                    .accessibilityAddTraits(.isButton)
+                FlyoutList(items: flyout.items) { perform in
+                    close()
                     // Let the flyout leave before an action presents a dialog of its own.
                     Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 350_000_000)
+                        try? await Task.sleep(nanoseconds: 250_000_000)
                         perform()
                     }
                 }
-                .presentationCompactAdaptation(.popover)
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: theme.panelRadius, style: .continuous)
+                    ZStack {
+                        shape.fill(.ultraThinMaterial)
+                        shape.fill(Color(red: 30 / 255, green: 31 / 255, blue: 34 / 255).opacity(0.9))
+                        shape.strokeBorder(theme.glassEdge, lineWidth: 1)
+                    }
+                    .shadow(color: .black.opacity(0.45), radius: 24, y: 10)
+                }
+                .padding(.top, 62)
+                .padding(.horizontal, Metrics.margin)
+                .frame(maxWidth: .infinity, alignment: flyout.leading ? .leading : .trailing)
+                .transition(.opacity.combined(with: .offset(y: -6)))
+                .id(flyout.id)
             }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func close() {
+        withAnimation(.snappy(duration: 0.2)) { overlays.flyout = nil }
     }
 }
 
