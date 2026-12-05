@@ -114,6 +114,29 @@ struct PanelSpec: Identifiable {
     /// leave it out.
     var drawerSizes: [TileSize]? = nil
     let view: @MainActor (PanelContext) -> AnyView
+    /// After the title in the widget's header: "· Spotify", "· Ethernet · 192.168.1.20".
+    var subtitle: (@MainActor (PanelContext) -> String?)? = nil
+    /// At the right of the header, before ⋯: tabs (Today / Week), a status, a picker.
+    var accessory: (@MainActor (PanelContext) -> AnyView)? = nil
+
+    /// The colour of the widget's mark in its header.
+    var tint: Color { Self.tints[kind] ?? Color(hex: "#3B82F6") }
+
+    private static let tints: [String: Color] = [
+        "media.nowPlaying": Color(hex: "#EF4444"),
+        "audio.mixer": Color(hex: "#8B5CF6"),
+        "deck": Color(hex: "#3B82F6"),
+        "system": Color(hex: "#64748B"),
+        "calendar": Color(hex: "#EF4444"),
+        "reminders": Color(hex: "#3B82F6"),
+        "clock": Color(hex: "#0EA5E9"),
+        "desktops": Color(hex: "#38BDF8"),
+        "timer": Color(hex: "#F97316"),
+        "weather": Color(hex: "#F59E0B"),
+        "network": Color(hex: "#0EA5E9"),
+        "clipboard": Color(hex: "#A78BFA"),
+        "spark": Color(hex: "#76B900"),
+    ]
 }
 
 @MainActor

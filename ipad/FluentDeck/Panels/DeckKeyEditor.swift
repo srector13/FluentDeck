@@ -884,10 +884,13 @@ private struct DeckKeyPreview: View {
 
     var body: some View {
         let side: CGFloat = 140
-        let shape = RoundedRectangle(cornerRadius: Metrics.panelRadius, style: .continuous)
-        let ink: Color = lit ? (settings.litKeysUseAccent ? theme.textOnAccent : .black) : theme.textPrimary
+        let shape = RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous)
+        let style = settings.lit(theme)
+        let ink: Color = lit ? style.ink : theme.textPrimary
         ZStack {
-            if lit { shape.fill(settings.litKeysUseAccent ? theme.accent : .white) } else { ModuleSurface() }
+            ModuleSurface(radius: Metrics.tileRadius)
+            shape.fill(lit ? style.fill : theme.tileFill)
+            shape.strokeBorder(lit ? style.edge : theme.controlEdge, lineWidth: 1)
             if let iconAsset, fill {
                 RemoteImage(path: iconAsset, contentMode: .fill)
                     .frame(width: side, height: side)

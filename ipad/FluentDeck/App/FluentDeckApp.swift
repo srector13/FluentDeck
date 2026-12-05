@@ -80,9 +80,8 @@ extension View {
     }
 }
 
-/// The ground the board sits on, as chosen in Settings: black washed with the colours of whatever
-/// is playing (the way Control Center sits on a blurred wallpaper), or one colour with a soft fall
-/// of light from the top. The modules' translucent platters pick it up either way.
+/// What the board's glass sits on, as chosen in Settings: a wallpaper (built in, or a photo), the
+/// colours of whatever is playing, or one colour. The widgets' acrylic picks it up.
 struct AmbientBackground: View {
     @Environment(HostConnection.self) private var connection
     @Environment(AppSettings.self) private var settings
@@ -90,6 +89,8 @@ struct AmbientBackground: View {
     var body: some View {
         ZStack {
             switch settings.backdrop {
+            case .wallpaper:
+                WallpaperView(id: settings.wallpaper)
             case .artwork:
                 let media = connection.store.box("media").decoded(MediaState.self)
                 LinearGradient(colors: [Color(hex: "#1A1D29"), Color(hex: "#08080A")], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -105,6 +106,7 @@ struct AmbientBackground: View {
             }
         }
         .animation(.easeInOut(duration: 0.4), value: settings.backdrop)
+        .animation(.easeInOut(duration: 0.4), value: settings.wallpaper)
         .ignoresSafeArea()
         .allowsHitTesting(false)
     }

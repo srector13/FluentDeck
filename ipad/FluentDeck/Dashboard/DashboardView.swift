@@ -1,9 +1,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The boards, one screen each: swipe sideways between them, or pick one in the switcher at the
-/// top. Each board is a Control Center-style grid of modules under a standard toolbar: the PC on
-/// the left, the boards in the middle, and add, customize and more on the right.
+/// The boards, one screen each: swipe sideways between them, or pick one in the tabs at the top.
+/// Each board is a grid of glass widgets on a wallpaper under a floating bar: the PC on the left,
+/// the boards in the middle, and add, customize, more and settings on the right.
 struct DashboardView: View {
     @Environment(AppModel.self) private var app
 
@@ -13,27 +13,75 @@ struct DashboardView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            TopBar()
             BoardPager()
-                .background { AmbientBackground() }
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(.hidden, for: .navigationBar)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) { HostMenu() }
-                    ToolbarItem(placement: .principal) { BoardSwitcher() }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        if app.editing {
-                            Button("Done") { withAnimation(.snappy) { app.editing = false } }
-                                .fontWeight(.semibold)
-                        } else {
-                            Button { app.showWidgetPicker() } label: { Label("Add widgets", systemImage: "plus") }
-                            Button { withAnimation(.snappy) { app.editing = true } } label: { Label("Customize", systemImage: "pencil") }
-                            if let board = app.layout.selectedBoard { BoardMenu(board: board) }
-                        }
-                    }
-                }
         }
+        .background { AmbientBackground() }
         .onChange(of: foregroundApp, initial: true) { _, exe in app.foregroundAppChanged(exe) }
+    }
+}
+
+/// The floating bar over the board: glass pieces on the wallpaper, as DeskBox's widgets float on
+/// the desktop. While customizing it says so and offers Done.
+private struct TopBar: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ZStack {
+            if app.editing {
+                Text("Drag to move · use a corner to resize · tap a key to edit it")
+                    .font(.system(size: 12))
+                    .foregroundStyle(theme.textSecondary)
+                HStack {
+                    Text("Customizing \(app.layout.selectedBoard?.name ?? "board")")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(theme.textPrimary)
+                    Spacer()
+                    Button("Done") { withAnimation(.snappy) { app.editing = false } }
+                        .buttonStyle(PillButtonStyle(kind: .accent))
+                }
+            } else {
+                BoardSwitcher()
+                HStack {
+                    HostMenu()
+                    Spacer()
+                    HStack(spacing: 2) {
+                        BarButton(symbol: "plus", label: "Add widgets") { app.showWidgetPicker() }
+                        BarButton(symbol: "pencil", label: "Customize") { withAnimation(.snappy) { app.editing = true } }
+                        if let board = app.layout.selectedBoard { BoardMenu(board: board) }
+                        BarButton(symbol: "gearshape", label: "Settings") { app.showSettings() }
+                    }
+                    .padding(3)
+                    .background { ModuleSurface(radius: 10) }
+                }
+            }
+        }
+        .frame(height: 44)
+        .padding(.horizontal, Metrics.margin)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
+    }
+}
+
+/// An icon button in the top bar's glass group.
+private struct BarButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(theme.textPrimary.opacity(0.85))
+                .frame(width: 36, height: 34)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PillButtonStyle(kind: .subtle, compact: true))
+        .accessibilityLabel(label)
     }
 }
 
@@ -148,36 +196,30 @@ private struct BoardSwitcher: View {
                     withAnimation(.snappy(duration: 0.3)) { layout.selectedBoardID = board.id }
                 } label: {
                     Text(board.name)
-                        .font(.system(size: 16, weight: on ? .semibold : .medium))
-                        .foregroundStyle(on ? theme.accent : theme.textPrimary)
+                        .font(.system(size: 13.5, weight: on ? .semibold : .medium))
+                        .foregroundStyle(on ? theme.textPrimary : theme.textSecondary)
                         .lineLimit(1)
                         .padding(.horizontal, 16)
-                        .frame(height: 36)
+                        .frame(height: 32)
                         .background {
                             if on {
-                                Capsule().fill(theme.controlFillSecondary).matchedGeometryEffect(id: "pill", in: pill)
+                                RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                                    .fill(theme.controlFillSecondary)
+                                    .overlay(alignment: .bottom) {
+                                        Capsule().fill(theme.accent).frame(width: 14, height: 3).padding(.bottom, 3)
+                                    }
+                                    .matchedGeometryEffect(id: "pill", in: pill)
                             }
                         }
-                        .contentShape(Capsule())
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(board.name)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(3)
-        .modifier(SwitcherSurface())
-    }
-}
-
-/// iPadOS 26 puts toolbar items on glass itself; before that the switcher brings its own.
-private struct SwitcherSurface: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-        } else {
-            content.background(Capsule().fill(.ultraThinMaterial))
-        }
+        .padding(4)
+        .background { ModuleSurface(radius: 10) }
     }
 }
 
@@ -196,8 +238,8 @@ private struct BoardView: View {
 
             GeometryReader { geo in
                 let spans = board.tiles.map(\.size)
-                let fit = DashboardGrid.fit(geo.size, spans: spans)
-                let height = DashboardGrid(columns: fit.columns, rowHeight: fit.rowHeight).place(width: geo.size.width, spans: spans).height
+                let fit = DashboardGrid.fit(geo.size, spans: spans, spacing: theme.gutter)
+                let height = DashboardGrid(columns: fit.columns, rowHeight: fit.rowHeight, spacing: theme.gutter).place(width: geo.size.width, spans: spans).height
                 if board.tiles.isEmpty {
                     EmptyBoard { app.showWidgetPicker() }
                         .padding(.top, 80)
@@ -214,13 +256,13 @@ private struct BoardView: View {
             }
         }
         .padding(.horizontal, Metrics.margin)
-        .padding(.top, 6)
-        .padding(.bottom, 12)
+        .padding(.top, 10)
+        .padding(.bottom, 16)
         .animation(.snappy, value: app.connection.phase)
     }
 
     private func grid(_ fit: (columns: Int, rowHeight: CGFloat)) -> some View {
-        DashboardGrid(columns: fit.columns, rowHeight: fit.rowHeight) {
+        DashboardGrid(columns: fit.columns, rowHeight: fit.rowHeight, spacing: theme.gutter) {
             ForEach(board.tiles) { tile in
                 tileView(tile)
                     .tileSize(tile.size)
@@ -297,13 +339,16 @@ private struct HostMenu: View {
                 }
             }
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 8) {
                 StatusDot(color: app.connection.isConnected ? theme.success : theme.caution)
                 Text(app.connection.hostName)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
             }
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background { ModuleSurface(radius: 18) }
         }
         .accessibilityLabel("\(app.connection.hostName), \(app.connection.isConnected ? "connected" : "reconnecting")")
     }
@@ -323,6 +368,7 @@ private struct HostMenu: View {
 private struct BoardMenu: View {
     let board: Board
     @Environment(AppModel.self) private var app
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let layout = app.layout
@@ -349,8 +395,13 @@ private struct BoardMenu: View {
                 Button { app.showSettings() } label: { Label("Settings…", systemImage: "gearshape") }
             }
         } label: {
-            Label("More", systemImage: "ellipsis.circle")
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(theme.textPrimary.opacity(0.85))
+                .frame(width: 36, height: 34)
+                .contentShape(Rectangle())
         }
+        .accessibilityLabel("More")
     }
 }
 

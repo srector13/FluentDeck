@@ -89,6 +89,8 @@ async def main(a):
         await c.until(lambda m: m["type"] == "state" and m["topic"] == "audio" and m["data"]["input"]["muted"] != mic_before, what="mic toggle")
         check(r["ok"], "deck builtin button toggles the mic")
 
+        snip = next(b for b in c.states["deck"]["pages"][0]["buttons"] if b["id"] == "main/snip")
+        check(snip.get("detail") == "Win+Shift+S", f"a hotkey key describes itself ({snip.get('detail')})")
         r = await c.invoke("deck", "press", buttonId="main/snip")
         check(r["ok"], "deck keys button runs")
         r = await c.invoke("deck", "press", buttonId="dev/focus")

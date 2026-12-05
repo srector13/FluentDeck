@@ -194,6 +194,8 @@ struct DeckButtonModel: Codable, Equatable, Identifiable {
     var style: String
     var state: DeckBinding?
     var kind: String
+    /// A few words on what the key does ("Win+Shift+S", "Open app", "Desktop 2"), from the PC.
+    var detail: String?
 }
 
 struct DeckPageModel: Codable, Equatable, Identifiable {

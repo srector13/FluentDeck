@@ -1,13 +1,16 @@
 import SwiftUI
 
-/// A Control Center slider: a capsule that fills from the left, with no thumb. Drag or tap anywhere
-/// on it (the touch area is 44 pt tall whatever the bar's thickness). It swells a little while held.
+/// A Windows 11 slider: a thin track filled with the accent up to a ring thumb. With a small
+/// `thickness` (a scrubber) it is a bare progress line instead. Drag or tap anywhere on it; the
+/// touch area is 44 pt tall whatever it looks like.
 struct PillSlider: View {
     @Binding var value: Double
     var range: ClosedRange<Double> = 0...1
     var enabled = true
-    /// Height of the bar at rest: thick for volume, thin for a scrubber.
+    /// Under 10: a thin progress line with no thumb (a scrubber). Otherwise a slider with a thumb.
     var thickness: CGFloat = 28
+    /// The fill; the accent unless given.
+    var tint: Color? = nil
     var onEditingChanged: (Bool) -> Void = { _ in }
 
     @Environment(\.theme) private var theme
@@ -18,14 +21,22 @@ struct PillSlider: View {
             let width = max(g.size.width, 1)
             let span = max(range.upperBound - range.lowerBound, .ulpOfOne)
             let fraction = min(max((value - range.lowerBound) / span, 0), 1)
+            let fill = enabled ? (tint ?? theme.accent) : theme.textDisabled
+            let line = thickness < 10
 
             ZStack(alignment: .leading) {
-                theme.controlFill
-                (enabled ? Color.white : theme.textDisabled)
-                    .frame(width: width * fraction)
+                Capsule().fill(theme.trackFill).frame(height: line ? (dragging ? 5 : 3) : 4)
+                Capsule().fill(fill).frame(width: max(line ? 0 : 4, width * fraction), height: line ? (dragging ? 5 : 3) : 4)
+                if !line {
+                    Circle()
+                        .fill(theme.controlSolidFill)
+                        .overlay(Circle().fill(fill).frame(width: dragging ? 11 : 8, height: dragging ? 11 : 8))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+                        .frame(width: 20, height: 20)
+                        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                        .offset(x: min(max(width * fraction - 10, -2), width - 18))
+                }
             }
-            .frame(height: dragging ? thickness + min(6, thickness * 0.5) : thickness)
-            .clipShape(Capsule())
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .gesture(
@@ -99,6 +110,7 @@ struct RemoteSlider: View {
     var range: ClosedRange<Double> = 0...1
     var enabled = true
     var thickness: CGFloat = 28
+    var tint: Color? = nil
     let send: (Double) -> Void
     var commit: ((Double) -> Void)? = nil
 
@@ -117,6 +129,7 @@ struct RemoteSlider: View {
             range: range,
             enabled: enabled,
             thickness: thickness,
+            tint: tint,
             onEditingChanged: { editing in
                 releaseTask?.cancel()
                 if editing { return }

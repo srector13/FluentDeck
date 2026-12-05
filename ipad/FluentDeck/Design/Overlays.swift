@@ -113,6 +113,8 @@ final class OverlayCenter {
     struct Drawer: Identifiable {
         let id = UUID()
         var title: String
+        var symbol: String?
+        var tint: Color?
         var content: AnyView
     }
 
@@ -130,8 +132,8 @@ final class OverlayCenter {
     }
 
     /// Slide a card up from the bottom of the board with the rest of a widget's controls.
-    func openDrawer<V: View>(title: String, @ViewBuilder _ content: () -> V) {
-        drawer = Drawer(title: title, content: AnyView(content()))
+    func openDrawer<V: View>(title: String, symbol: String? = nil, tint: Color? = nil, @ViewBuilder _ content: () -> V) {
+        drawer = Drawer(title: title, symbol: symbol, tint: tint, content: AnyView(content()))
     }
 
     func closeDrawer() {
@@ -184,17 +186,28 @@ private struct FittedSheet: ViewModifier {
 
 private struct DialogHost: View {
     let dialog: OverlayCenter.Dialog
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        switch dialog.size {
-        case .fitted:
-            dialog.content
-                .fittedSheet()
-                .presentationDragIndicator(.hidden)
-        case .page:
-            dialog.content
-                .pageSheet()
+        Group {
+            switch dialog.size {
+            case .fitted:
+                dialog.content
+                    .fittedSheet()
+                    .presentationDragIndicator(.hidden)
+            case .page:
+                dialog.content
+                    .pageSheet()
+            }
         }
+        // A dialog is a dark acrylic panel, as DeskBox's windows are.
+        .presentationBackground {
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Color(red: 32 / 255, green: 29 / 255, blue: 40 / 255).opacity(0.9)
+            }
+        }
+        .presentationCornerRadius(theme.panelRadius + 4)
     }
 }
 
@@ -235,45 +248,55 @@ private struct DrawerCard: View {
     @State private var drag: CGFloat = 0
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
-        VStack(alignment: .leading, spacing: 10) {
+        let shape = RoundedRectangle(cornerRadius: theme.panelRadius + 2, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
             header
+            Rectangle().fill(theme.divider).frame(height: 1)
             drawer.content
+                .padding(.horizontal, 22)
+                .padding(.top, 16)
+                .padding(.bottom, 20)
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 22)
-        .frame(maxWidth: 640)
+        .frame(maxWidth: 680)
         .fixedSize(horizontal: false, vertical: true)
-        .background(shape.fill(.regularMaterial))
-        .shadow(color: .black.opacity(0.35), radius: 30, y: 10)
+        .background {
+            ZStack {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(Color(red: 36 / 255, green: 32 / 255, blue: 44 / 255).opacity(0.84))
+                shape.strokeBorder(theme.glassEdge, lineWidth: 1)
+            }
+        }
+        .shadow(color: .black.opacity(0.5), radius: 30, y: 12)
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
         .offset(y: drag)
     }
 
     private var header: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 0) {
             Capsule()
                 .fill(theme.textTertiary)
-                .frame(width: 36, height: 5)
+                .frame(width: 40, height: 4)
                 .padding(.top, 8)
                 .accessibilityHidden(true)
-            HStack {
-                Text(drawer.title).font(AppFont.subtitle).foregroundStyle(theme.textPrimary)
+            HStack(spacing: 9) {
+                if let symbol = drawer.symbol { WidgetGlyph(symbol: symbol, tint: drawer.tint ?? theme.accent) }
+                Text(drawer.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.textPrimary)
                 Spacer()
                 Button { overlays.closeDrawer() } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(theme.textSecondary)
                         .frame(width: 30, height: 30)
-                        .background(Circle().fill(theme.controlFill))
                         .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.trailing, -7)
                 .accessibilityLabel("Close")
             }
+            .padding(.leading, 14)
+            .padding(.trailing, 4)
+            .frame(height: 42)
         }
         .contentShape(Rectangle())
         .gesture(
@@ -319,23 +342,22 @@ struct DialogSheet<Content: View>: View {
     var body: some View {
         if fills {
             VStack(spacing: 0) {
-                ZStack {
+                HStack(spacing: 8) {
                     Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.textPrimary)
-                    HStack {
-                        Button(cancel.title, action: cancel.perform)
-                            .buttonStyle(PillButtonStyle())
-                        Spacer()
-                        Button(confirm.title, action: confirm.perform)
-                            .buttonStyle(PillButtonStyle(kind: .accent))
-                            .disabled(!confirm.enabled)
-                    }
+                    Spacer()
+                    Button(cancel.title, action: cancel.perform)
+                        .buttonStyle(PillButtonStyle())
+                    Button(confirm.title, action: confirm.perform)
+                        .buttonStyle(PillButtonStyle(kind: .accent))
+                        .disabled(!confirm.enabled)
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 16)
+                .frame(height: 58)
+                Rectangle().fill(theme.divider).frame(height: 1)
                 VStack(alignment: .leading, spacing: 14) { content() }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(.horizontal, 24)
+                    .padding(.top, 18)
                     .padding(.bottom, 24)
             }
         } else {
@@ -367,13 +389,9 @@ struct SegmentedBar<ID: Hashable>: View {
 
     var body: some View {
         if let first = items.first {
-            Picker("", selection: Binding(get: { selection ?? first.id }, set: { selection = $0 })) {
-                ForEach(items) { item in
-                    Text(item.title).tag(item.id)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            PivotTabs(items: items.map { PivotTabs<ID>.Item(id: $0.id, title: $0.title) },
+                      selection: Binding(get: { selection ?? first.id }, set: { selection = $0 }),
+                      fill: true)
         }
     }
 }

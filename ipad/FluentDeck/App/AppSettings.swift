@@ -6,16 +6,36 @@ import UIKit
 @MainActor
 @Observable
 final class AppSettings {
-    /// What the board sits on: the colours of the cover art that's playing, or one colour.
+    /// What the board's glass sits on: a wallpaper (built in, or a photo), the colours of the
+    /// cover art that's playing, or one colour.
     enum Backdrop: String, CaseIterable, Identifiable {
-        case artwork, color
+        case wallpaper, artwork, color
         var id: String { rawValue }
-        var title: String { self == .artwork ? "Artwork" : "Color" }
+        var title: String {
+            switch self {
+            case .wallpaper: return "Wallpaper"
+            case .artwork: return "Album art"
+            case .color: return "Color"
+            }
+        }
     }
 
-    /// Tints offered as swatches: the iOS system colours in dark mode, then graphite.
-    static let accentSwatches = ["#0A84FF", "#5E5CE6", "#BF5AF2", "#FF375F", "#FF453A", "#FF9F0A",
-                                 "#FFD60A", "#30D158", "#66D4CF", "#64D2FF", "#8E8E93"]
+    /// How a deck key (or a tile, such as the current desktop) looks while it is on.
+    enum LitStyle: String, CaseIterable, Identifiable {
+        case glow, solid, white
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .glow: return "Accent glow"
+            case .solid: return "Solid accent"
+            case .white: return "White"
+            }
+        }
+    }
+
+    /// Tints offered as swatches: violet first, as DeskBox; then blue, pink, orange, green, teal…
+    static let accentSwatches = ["#A855F7", "#3B82F6", "#EC4899", "#F97316", "#22C55E", "#14B8A6",
+                                 "#EAB308", "#EF4444", "#6366F1", "#8E8E93"]
     /// Backdrop swatches: deep tones that keep white text readable.
     static let backdropSwatches = ["#000000", "#1C1C1E", "#0B1A33", "#1B1036", "#2A0F1F", "#0E2A1F", "#2B1D0E", "#132A2E"]
 
@@ -24,8 +44,18 @@ final class AppSettings {
     var accentHex: String { didSet { save("accent", accentHex) } }
     /// Show each deck key's name under its symbol.
     var keyLabels: Bool { didSet { save("keyLabels", keyLabels) } }
-    /// Lit keys fill with the accent colour instead of white.
-    var litKeysUseAccent: Bool { didSet { save("litKeysUseAccent", litKeysUseAccent) } }
+    var litStyle: LitStyle { didSet { save("litStyle", litStyle.rawValue) } }
+    /// A built-in wallpaper's id (Wallpapers.all), or "photo" for the one chosen from the library.
+    var wallpaper: String { didSet { save("wallpaper", wallpaper) } }
+    var glass: GlassStyle { didSet { save("glass", glass.rawValue) } }
+    var corners: CornerStyle { didSet { save("corners", corners.rawValue) } }
+    var density: Density { didSet { save("density", density.rawValue) } }
+    /// The icon, title and ⋯ strip at the top of every widget.
+    var widgetHeaders: Bool { didSet { save("widgetHeaders", widgetHeaders) } }
+    /// The second line under a key's name: its shortcut, app or state.
+    var keyDetails: Bool { didSet { save("keyDetails", keyDetails) } }
+    /// Music's cover art as a spinning record (podcasts keep their square art).
+    var recordArt: Bool { didSet { save("recordArt", recordArt) } }
     /// Bring up a board when one of its apps comes to the front on the PC.
     var autoSwitchBoards: Bool { didSet { save("autoSwitchBoards", autoSwitchBoards) } }
     /// A tap of feedback when a key is pressed.
@@ -54,12 +84,19 @@ final class AppSettings {
     init() {
         let d = UserDefaults.standard
         func value<T>(_ key: String) -> T? { d.object(forKey: Self.prefix + key) as? T }
-        backdrop = Backdrop(rawValue: value("backdrop") ?? "") ?? .artwork
+        backdrop = Backdrop(rawValue: value("backdrop") ?? "") ?? .wallpaper
         backdropHex = value("backdropColor") ?? "#0B1A33"
-        accentHex = value("accent") ?? "#0A84FF"
+        accentHex = value("accent") ?? "#A855F7"
         keyLabels = value("keyLabels") ?? true
         haptics = value("haptics") ?? true
-        litKeysUseAccent = value("litKeysUseAccent") ?? false
+        litStyle = LitStyle(rawValue: value("litStyle") ?? "") ?? .glow
+        wallpaper = value("wallpaper") ?? "bloom"
+        glass = GlassStyle(rawValue: value("glass") ?? "") ?? .acrylic
+        corners = CornerStyle(rawValue: value("corners") ?? "") ?? .standard
+        density = Density(rawValue: value("density") ?? "") ?? .standard
+        widgetHeaders = value("widgetHeaders") ?? true
+        keyDetails = value("keyDetails") ?? true
+        recordArt = value("recordArt") ?? true
         autoSwitchBoards = value("autoSwitchBoards") ?? true
         clock24Hour = value("clock24Hour")
         pcNames = value("pcNames") ?? [:]
@@ -72,7 +109,16 @@ final class AppSettings {
         else { UserDefaults.standard.removeObject(forKey: Self.prefix + key) }
     }
 
-    var theme: Theme { Theme(accentHex: accentHex) }
+    var theme: Theme { Theme(accentHex: accentHex, glass: glass, corners: corners, density: density) }
+
+    /// How something lit looks: its fill, its edge, and the colour of what's drawn on it.
+    func lit(_ theme: Theme) -> (fill: Color, edge: Color, ink: Color) {
+        switch litStyle {
+        case .glow: return (theme.litFill, theme.litEdge, theme.textPrimary)
+        case .solid: return (theme.accent, theme.accent, theme.textOnAccent)
+        case .white: return (.white, .white, .black)
+        }
+    }
 
     var uses24Hour: Bool {
         clock24Hour ?? !(DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "").contains("a")

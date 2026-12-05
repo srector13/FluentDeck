@@ -2,7 +2,7 @@
 
 **FluentDeck is a touch controller for your Windows PC that runs on your iPad.** Think of it as Windows 11 crossed with a Stream Deck.
 
-- **On the iPad:** a native SwiftUI app in iOS dark mode. Boards live in the system tab bar, with a standard toolbar for adding widgets, customizing and the PC's connection. Each board is laid out like Control Center: translucent modules on a dark ground tinted by whatever is playing (or a colour you choose), with deck keys that are modules of their own and thick pill sliders for volume. Menus, sheets and switches are the system's own.
+- **On the iPad:** a native SwiftUI app styled after Windows 11 (in the manner of DeskBox): acrylic glass widgets over a wallpaper (or the colours of what's playing), each with a small coloured mark, a title and a ⋯ menu in its header. Deck keys are tiles with an icon, a name and what they do ("Win+Shift+S", "Open app", "Desktop 2"); sliders, tabs, switches and dialogs follow Fluent.
 - **On the PC:** a small tray app (native on Arm64, so it runs natively on your Snapdragon). It exposes media, audio, system stats and a configurable button deck over your LAN.
 
 ```
@@ -100,16 +100,15 @@ The UI tests drive the app with launch arguments (`ipad/FluentDeck/App/LaunchOpt
 
 ## Settings
 
-**⋯ → Settings…** holds:
+**⋯ → Settings…** (or the gear in the top bar) opens a two-pane settings window:
 
-- **This PC**: the name this iPad uses for the PC (the PC keeps its own), its address, and Switch PC.
-- **Background**: the colours of whatever is playing, or one colour from swatches or a colour picker.
-- **Accent color**: swatches of the iOS system colours or any colour; buttons, switches, gauges and the selected tab follow it.
-- **Deck**: show or hide key names, light keys white or in the accent colour, haptic feedback on key presses.
-- **Clock**: automatic, 12-hour or 24-hour.
-- **AI Server**: the vLLM address for the Spark widget, its API key if it has one, and an optional GPU metrics exporter.
+- **This PC**: the name this iPad uses for the PC (the PC keeps its own), its address, Switch PC, and keep the screen awake while connected.
+- **Appearance**: the background (a built-in wallpaper or a photo of your own, the colours of whatever is playing, or one colour), acrylic or mica glass, the accent colour, corner roundness, density, how lit keys look (accent glow, solid accent or white), the key detail line, widget headers, and music art as a spinning record.
+- **Deck**: show or hide key names, haptic feedback on key presses.
 - **Boards**: switch boards with the app in front on the PC.
-- **Keep screen awake** while connected.
+- **Remote desktop**: the keys that take the keyboard back from a full-screen Horizon or Remote Desktop.
+- **AI server**: the vLLM address for the Spark widget, its API key if it has one, and an optional GPU metrics exporter.
+- **Clock & calendar**: automatic, 12-hour or 24-hour.
 
 ## Editing the deck
 
@@ -214,8 +213,8 @@ Shared pieces live in `ipad/FluentDeck/Design/`: `PillButtonStyle`, `IconButton`
 
 ## Design notes
 
-- **Look:** iOS dark mode. The board is a Control Center-style grid: each widget sits on a translucent platter with large continuous corners, 14 pt apart, over a dark ground washed with the colours of the current cover art. Deck keys are modules too, laid on the same 14 pt rhythm, and light up white while on (as Control Center's toggles do), or in the accent colour if chosen; sliders are capsules that fill from the left, with no thumb. Colours are the iOS dark system palette, mapped in `Design/Theme.swift`.
-- **System components:** boards are pages of a pager (`BoardPager`) with a switcher in the toolbar's centre, styled like the iPadOS tab bar; a sideways swipe moves between them, but not while a slider is being dragged, and a swipe that starts on a deck key doesn't press it. The toolbar, menus, sheets, segmented controls, switches and activity indicators are the system's too. Dialogs follow the iOS sheet layout: Cancel on the left, the main action on the right. Drawers are the one custom presentation: iPadOS centres its own sheets, so a drawer is a card that rises from the bottom edge, as tall as its content.
+- **Look:** Windows 11 Fluent, after DeskBox. Each widget sits on acrylic glass (blurred, tinted, a hairline light edge; Mica makes it near-opaque) with 10 pt corners, over a wallpaper of soft colour blooms, a photo, or the current cover art. A widget's header carries a coloured mark, its title, a short status ("· Spotify") and its tabs or ⋯ menu. Deck keys are tiles inside the deck's card: icon, name, and a quieter line on what the key does, published by the PC. Lit keys glow in the accent colour by default. Sliders are Windows sliders (a thin track and a ringed thumb); tabs are pivots with an accent underline. Tokens live in `Design/Theme.swift`: corners, density and glass follow Settings.
+- **Components:** boards are pages of a pager (`BoardPager`) with a switcher centred in the top bar; a sideways swipe moves between them, but not while a slider is being dragged, and a swipe that starts on a deck key doesn't press it. Menus are the system's own. Dialogs follow Windows' layout: the title on the left, Cancel and the accent action on the right. Drawers are cards that rise from the bottom edge, as tall as their content.
 - **Sizing for touch:** every control is at least 44 pt, sliders swell while you hold them, and deck keys respond to presses with scale and haptics.
 - **Grid:** `DashboardGrid` is a custom `Layout` that packs 1×1 to 4×3 tiles first-fit. `DashboardGrid.fit` sizes the cells so 6 × 4 of them fill the screen exactly in landscape, and 4 × 6 in portrait (4 × 7 once a board has a seventh row).
 

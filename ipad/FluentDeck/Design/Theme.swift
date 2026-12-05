@@ -1,40 +1,80 @@
 import SwiftUI
 
-// iOS in dark mode, laid out like Control Center: translucent modules on a dark ground, round
-// toggle buttons and thick pill sliders. Navigation, menus, sheets and switches are the system's
-// own. Colors are the iOS dark system palette.
+// The DeskBox look, on the iPad: dark acrylic glass over a vivid wallpaper, tight corners with a
+// faint light edge, a header strip on every widget, small dense type, and Windows 11-style tabs,
+// sliders and toggles in the accent colour. Sheets and gestures stay the iPad's own.
 
 enum Metrics {
-    static let controlRadius: CGFloat = 12     // fields, list rows, banners
-    static let artRadius: CGFloat = 16         // cover art
-    static let panelRadius: CGFloat = 30       // a module's platter
-    static let cardPadding: CGFloat = 16       // inside a module
-    static let gutter: CGFloat = 14            // between modules, as in Control Center
+    static let controlRadius: CGFloat = 6      // buttons, fields, tabs
+    static let tileRadius: CGFloat = 8         // deck keys, tiles, list rows
+    static let artRadius: CGFloat = 12         // cover art
+    static let panelRadius: CGFloat = 10       // a widget's glass (Settings can change it: Theme.panelRadius)
+    static let cardPadding: CGFloat = 16       // inside a widget
+    static let gutter: CGFloat = 12            // between widgets (Theme.gutter follows Density)
     static let margin: CGFloat = 20            // screen edge
+    static let headerHeight: CGFloat = 40      // a widget's header strip
     static let touchTarget: CGFloat = 44
 }
 
-/// The type ramp, in SF. Large numerals use the rounded design, as iOS does for time and counts.
+/// The type ramp, in SF: small and dense, light for big numerals as on Windows.
 enum AppFont {
-    static let caption = Font.system(size: 13)
-    static let body = Font.system(size: 16)
-    static let bodyStrong = Font.system(size: 16, weight: .semibold)
-    static let bodyLarge = Font.system(size: 20)
-    static let subtitle = Font.system(size: 22, weight: .bold)
-    static let title = Font.system(size: 28, weight: .bold)
-    static let titleLarge = Font.system(size: 42, weight: .semibold, design: .rounded)
-    static let display = Font.system(size: 64, weight: .semibold, design: .rounded)
+    static let caption = Font.system(size: 12)
+    static let body = Font.system(size: 14)
+    static let bodyStrong = Font.system(size: 14, weight: .semibold)
+    static let bodyLarge = Font.system(size: 17)
+    static let subtitle = Font.system(size: 19, weight: .semibold)
+    static let title = Font.system(size: 26, weight: .semibold)
+    static let titleLarge = Font.system(size: 42, weight: .light)
+    static let display = Font.system(size: 64, weight: .light)
+}
+
+/// How see-through the widgets' glass is.
+enum GlassStyle: String, CaseIterable, Identifiable {
+    /// Strongly blurred and tinted: the wallpaper glows through.
+    case acrylic
+    /// Nearly opaque, only faintly tinted by the wallpaper.
+    case mica
+    var id: String { rawValue }
+    var title: String { self == .acrylic ? "Acrylic" : "Mica" }
+}
+
+/// How round widgets and keys are.
+enum CornerStyle: String, CaseIterable, Identifiable {
+    case square, standard, rounded
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .square: return "Square (6 px)"
+        case .standard: return "Standard (10 px)"
+        case .rounded: return "Rounded (18 px)"
+        }
+    }
+    var radius: CGFloat { self == .square ? 6 : self == .standard ? 10 : 18 }
+}
+
+/// Spacing between and inside widgets.
+enum Density: String, CaseIterable, Identifiable {
+    case compact, standard, roomy
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var gutter: CGFloat { self == .compact ? 8 : self == .standard ? 12 : 16 }
 }
 
 struct Theme: Equatable {
-    /// The tint, chosen in Settings; iOS system blue unless changed.
+    /// The tint, chosen in Settings; violet unless changed.
     var accent: Color
     /// Black on a light tint (yellow, mint), white on the rest.
     var textOnAccent: Color
+    var glass: GlassStyle
+    var panelRadius: CGFloat
+    var gutter: CGFloat
 
-    init(accentHex: String = "#0A84FF") {
+    init(accentHex: String = "#A855F7", glass: GlassStyle = .acrylic, corners: CornerStyle = .standard, density: Density = .standard) {
         accent = Color(hex: accentHex)
         textOnAccent = Self.luminance(accentHex) > 0.6 ? .black : .white
+        self.glass = glass
+        panelRadius = corners.radius
+        gutter = density.gutter
     }
 
     static let `default` = Theme()
@@ -54,35 +94,47 @@ struct Theme: Equatable {
         return 0.2126 * linear(v >> 16) + 0.7152 * linear(v >> 8) + 0.0722 * linear(v)
     }
 
+    /// The glass's tint over the blur.
+    var glassTint: Color { Color(red: 30 / 255, green: 27 / 255, blue: 38 / 255).opacity(glass == .acrylic ? 0.58 : 0.86) }
+    /// A widget's faint light edge.
+    var glassEdge: Color { Self.white(0.09) }
+    /// A key or tile that is lit: the accent, glowing.
+    var litFill: Color { accent.opacity(0.32) }
+    var litEdge: Color { accent.opacity(0.65) }
+
     var accentPressed: Color { accent.opacity(0.75) }
 
-    // Labels (iOS label, secondaryLabel, tertiaryLabel, quaternaryLabel)
+    // Labels
     var textPrimary: Color { .white }
-    var textSecondary: Color { Color(hex: "#EBEBF5").opacity(0.6) }
-    var textTertiary: Color { Color(hex: "#EBEBF5").opacity(0.3) }
-    var textDisabled: Color { Color(hex: "#EBEBF5").opacity(0.18) }
+    var textSecondary: Color { Self.white(0.62) }
+    var textTertiary: Color { Self.white(0.42) }
+    var textDisabled: Color { Self.white(0.25) }
 
-    // Fills (iOS system fills, a little stronger because they sit on translucent modules)
-    var controlFill: Color { Self.white(0.12) }
-    var controlFillSecondary: Color { Self.white(0.18) }
-    var controlFillTertiary: Color { Self.white(0.07) }
+    // Fills
+    var controlFill: Color { Self.white(0.08) }
+    var controlFillSecondary: Color { Self.white(0.13) }
+    var controlFillTertiary: Color { Self.white(0.05) }
+    /// The hairline edge of buttons, fields and tiles.
+    var controlEdge: Color { Self.white(0.08) }
     /// An opaque chip: badges that sit on top of other content.
-    var controlSolidFill: Color { Color(hex: "#3A3A3C") }
-    /// A round control that is off, as in Control Center.
-    var tileFill: Color { Self.white(0.16) }
+    var controlSolidFill: Color { Color(hex: "#3B3546") }
+    /// A deck key or tile that is off.
+    var tileFill: Color { Self.white(0.05) }
     /// The rail of a slider or progress bar.
-    var trackFill: Color { Self.white(0.14) }
-    var divider: Color { Self.white(0.12) }
+    var trackFill: Color { Self.white(0.18) }
+    var divider: Color { Self.white(0.07) }
 
     // Surfaces
     /// An opaque grouped cell (iOS secondarySystemBackground), for screens without a backdrop.
-    var cardFill: Color { Color(hex: "#1C1C1E") }
+    var cardFill: Color { Color(hex: "#2A2632") }
     var smoke: Color { Color(white: 0, opacity: 0.45) }
 
-    // Status (iOS green, yellow, red in dark mode)
-    var success: Color { Color(hex: "#30D158") }
-    var caution: Color { Color(hex: "#FFD60A") }
-    var critical: Color { Color(hex: "#FF453A") }
+    // Status
+    var success: Color { Color(hex: "#22C55E") }
+    var caution: Color { Color(hex: "#F59E0B") }
+    var critical: Color { Color(hex: "#EF4444") }
+    /// Music's progress bar, as in DeskBox's player.
+    var playback: Color { Color(hex: "#EF4444") }
 }
 
 private struct ThemeKey: EnvironmentKey {

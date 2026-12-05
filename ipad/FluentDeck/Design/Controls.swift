@@ -3,8 +3,8 @@ import UIKit
 
 // MARK: - Buttons
 
-/// Capsule buttons in the iOS manner: a filled tint for the main action, a grey fill for the rest,
-/// and a bare one for icons in a row.
+/// Windows 11 buttons: a filled accent for the main action, a faint glass fill with a hairline edge
+/// for the rest, and a bare one for icons in a row.
 struct PillButtonStyle: ButtonStyle {
     enum Kind { case standard, accent, subtle }
     var kind: Kind = .standard
@@ -26,14 +26,16 @@ private struct PillButtonBody: View {
 
     var body: some View {
         let pressed = configuration.isPressed
+        let shape = RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
         configuration.label
             .font(kind == .accent ? AppFont.bodyStrong : AppFont.body)
             .lineLimit(1)
             .foregroundStyle(kind == .accent ? theme.textOnAccent : theme.textPrimary)
-            .padding(.horizontal, compact ? 8 : 18)
-            .frame(minWidth: compact ? 36 : 44, maxWidth: fill ? .infinity : nil, minHeight: compact ? 36 : Metrics.touchTarget)
-            .background(Capsule().fill(background(pressed)))
-            .contentShape(Capsule())
+            .padding(.horizontal, compact ? 8 : 16)
+            .frame(minWidth: compact ? 34 : 44, maxWidth: fill ? .infinity : nil, minHeight: compact ? 34 : 38)
+            .background(shape.fill(background(pressed)))
+            .overlay(shape.strokeBorder(kind == .standard ? theme.controlEdge : .clear, lineWidth: 1))
+            .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.4)
             .animation(.easeOut(duration: 0.1), value: pressed)
     }
@@ -50,7 +52,7 @@ private struct PillButtonBody: View {
 /// Icon-only button with a 44 pt touch target.
 struct IconButton: View {
     let symbol: String
-    var size: CGFloat = 17
+    var size: CGFloat = 16
     var tint: Color?
     var label: String = ""
     let action: () -> Void
@@ -61,26 +63,162 @@ struct IconButton: View {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .regular))
                 .foregroundStyle(tint ?? theme.textPrimary)
-                .frame(width: Metrics.touchTarget - 4, height: Metrics.touchTarget - 4)
+                .frame(width: Metrics.touchTarget - 8, height: Metrics.touchTarget - 8)
         }
         .buttonStyle(PillButtonStyle(kind: .subtle, compact: true))
         .accessibilityLabel(label.isEmpty ? symbol : label)
     }
 }
 
+/// A key-like tile: faint glass with a hairline edge, or the accent glowing while it is on.
+struct TileButtonStyle: ButtonStyle {
+    var on = false
+    var radius: CGFloat = Metrics.tileRadius
+
+    func makeBody(configuration: Configuration) -> some View {
+        TileBody(configuration: configuration, on: on, radius: radius)
+    }
+
+    private struct TileBody: View {
+        let configuration: ButtonStyleConfiguration
+        let on: Bool
+        let radius: CGFloat
+        @Environment(\.theme) private var theme
+        @Environment(AppSettings.self) private var settings
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            let lit = settings.lit(theme)
+            configuration.label
+                .foregroundStyle(on ? lit.ink : theme.textPrimary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(shape.fill(on ? lit.fill : (configuration.isPressed ? theme.controlFillSecondary : theme.tileFill)))
+                .overlay(shape.strokeBorder(on ? lit.edge : theme.controlEdge, lineWidth: 1))
+                .contentShape(shape)
+                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .animation(.snappy(duration: 0.12), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.2), value: on)
+        }
+    }
+}
+
 // MARK: - Module
 
-/// The surface of a module on the board: translucent material with a faint white lift, as in
-/// Control Center. Widgets sit on one; so does each deck key.
+/// The glass a widget sits on: blurred, tinted acrylic (or near-opaque mica) with a faint light
+/// edge, in the spirit of Windows 11's materials.
 struct ModuleSurface: View {
-    var radius: CGFloat = Metrics.panelRadius
+    var radius: CGFloat?
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: radius ?? theme.panelRadius, style: .continuous)
         ZStack {
-            shape.fill(.ultraThinMaterial)
-            shape.fill(theme.controlFillTertiary)
+            shape.fill(theme.glass == .acrylic ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(.thinMaterial))
+            shape.fill(theme.glassTint)
+            shape.strokeBorder(theme.glassEdge, lineWidth: 1)
+        }
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
+    }
+}
+
+/// The coloured square that marks a widget, as on DeskBox's widget headers.
+struct WidgetGlyph: View {
+    let symbol: String
+    let tint: Color
+    var size: CGFloat = 18
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.56, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).fill(tint))
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Tabs
+
+/// Windows 11 pivot tabs: a row of labels in a faint well, the chosen one raised with a short
+/// accent bar beneath it.
+struct PivotTabs<ID: Hashable>: View {
+    struct Item: Identifiable { var id: ID; var title: String }
+    let items: [Item]
+    @Binding var selection: ID
+    var compact = false
+    var fill = false
+    @Environment(\.theme) private var theme
+    @Namespace private var pill
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(items) { item in
+                let on = item.id == selection
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { selection = item.id }
+                } label: {
+                    Text(item.title)
+                        .font(.system(size: compact ? 12 : 13, weight: on ? .semibold : .medium))
+                        .foregroundStyle(on ? theme.textPrimary : theme.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, compact ? 10 : 14)
+                        .frame(maxWidth: fill ? .infinity : nil, minHeight: compact ? 26 : 32)
+                        .background {
+                            if on {
+                                RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+                                    .fill(theme.controlFillSecondary)
+                                    .overlay(alignment: .bottom) {
+                                        Capsule().fill(theme.accent).frame(width: 14, height: 3).padding(.bottom, 2)
+                                    }
+                                    .matchedGeometryEffect(id: "pivot", in: pill)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.title)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(compact ? 2 : 3)
+        .background(RoundedRectangle(cornerRadius: Metrics.controlRadius + 2, style: .continuous).fill(theme.controlFillTertiary))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.controlRadius + 2, style: .continuous).strokeBorder(theme.controlEdge, lineWidth: 1))
+    }
+}
+
+// MARK: - Toggle
+
+/// The Windows 11 switch: a pill track, accent when on, with a white knob.
+struct FluentToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        FluentToggleBody(configuration: configuration)
+    }
+
+    private struct FluentToggleBody: View {
+        let configuration: ToggleStyleConfiguration
+        @Environment(\.theme) private var theme
+
+        var body: some View {
+            HStack(spacing: 12) {
+                configuration.label
+                Spacer(minLength: 0)
+                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                    Capsule().fill(configuration.isOn ? theme.accent : Color.clear)
+                    Capsule().strokeBorder(configuration.isOn ? Color.clear : theme.textSecondary, lineWidth: 1)
+                    Circle().fill(configuration.isOn ? Color.white : theme.textSecondary)
+                        .frame(width: configuration.isOn ? 14 : 12, height: configuration.isOn ? 14 : 12)
+                        .padding(.horizontal, 4)
+                }
+                .frame(width: 42, height: 22)
+                .animation(.snappy(duration: 0.18), value: configuration.isOn)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { configuration.isOn.toggle() }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityValue(configuration.isOn ? "On" : "Off")
         }
     }
 }
@@ -104,7 +242,7 @@ struct PlatterModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(padding)
-            .background(RoundedRectangle(cornerRadius: Metrics.controlRadius + 4, style: .continuous).fill(theme.cardFill))
+            .background(RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous).fill(theme.controlFillTertiary))
     }
 }
 
@@ -124,10 +262,10 @@ struct LevelBar: View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(theme.trackFill)
-                Capsule().fill(tint ?? theme.accent).frame(width: max(6, g.size.width * min(max(value, 0), 1)))
+                Capsule().fill(tint ?? theme.accent).frame(width: max(4, g.size.width * min(max(value, 0), 1)))
             }
         }
-        .frame(height: 6)
+        .frame(height: 4)
         .animation(.easeOut(duration: 0.3), value: value)
     }
 }
@@ -203,8 +341,8 @@ struct Banner: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: Metrics.controlRadius + 4, style: .continuous).fill(.regularMaterial))
-        .background(RoundedRectangle(cornerRadius: Metrics.controlRadius + 4, style: .continuous).fill(tint.opacity(0.18)))
+        .background(RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous).fill(.regularMaterial))
+        .background(RoundedRectangle(cornerRadius: Metrics.tileRadius, style: .continuous).fill(tint.opacity(0.18)))
     }
 
     private var symbol: String {
@@ -254,9 +392,13 @@ struct TextBox: View {
             .font(large ? AppFont.title : AppFont.body)
             .multilineTextAlignment(large ? .center : .leading)
             .foregroundStyle(theme.textPrimary)
-            .padding(.horizontal, 14)
-            .frame(height: large ? 64 : Metrics.touchTarget)
+            .padding(.horizontal, 12)
+            .frame(height: large ? 60 : 38)
             .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).fill(theme.controlFill))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).strokeBorder(theme.controlEdge, lineWidth: 1))
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(theme.accent).frame(height: 2).padding(.horizontal, 3)
+            }
             .onSubmit(onSubmit)
     }
 }
@@ -281,7 +423,7 @@ struct PanelEmptyState: View {
     @Environment(\.theme) private var theme
     var body: some View {
         VStack(spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 26, weight: .light))
+            Image(systemName: symbol).font(.system(size: 24, weight: .light))
             Text(text).font(AppFont.body).multilineTextAlignment(.center)
         }
         .foregroundStyle(theme.textTertiary)

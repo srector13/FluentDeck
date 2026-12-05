@@ -411,12 +411,46 @@ public sealed class DeckPanel : PanelProvider, IDisposable
                     style = b.Style ?? "standard",
                     state = b.State is null ? null : new { topic = b.State.Topic, path = b.State.Path, equals = b.State.Is },
                     kind = b.Action?.Type ?? "none",
+                    detail = Describe(b.Action),
                 });
             }
             pages.Add(new { id = page.Id, title = string.IsNullOrWhiteSpace(page.Title) ? page.Id : page.Title, columns = page.Columns, buttons = views });
         }
         _buttons = buttons;
         Publish(new { pages, error = _error, editable = _settings.AllowDeckEditing });
+    }
+
+    /// A few words on what a key does, shown under its name: "Win+Shift+S", "Open app",
+    /// "Desktop 2", "3 steps". Paths and typed text stay off the iPad's screen.
+    public static string? Describe(DeckAction? a)
+    {
+        if (a is null) return null;
+        switch ((a.Type ?? "").ToLowerInvariant())
+        {
+            case "keys": return string.IsNullOrWhiteSpace(a.Keys) ? "Hotkey" : a.Keys.Trim();
+            case "launch": return "Open app";
+            case "focus": return "Switch to app";
+            case "url":
+                return Uri.TryCreate(a.Target, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host)
+                    ? uri.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? uri.Host[4..] : uri.Host
+                    : "Link";
+            case "text": return "Types text";
+            case "sequence": return $"{a.Steps?.Count ?? 0} steps";
+            case "builtin":
+                return (a.Panel, a.Action) switch
+                {
+                    ("desktops", "switch") => a.Args?["index"] is { } i ? $"Desktop {i}" : "Desktop",
+                    ("desktops", _) => a.Action == "next" ? "Next desktop" : "Previous desktop",
+                    ("media", "skip") => "Skip",
+                    ("media", _) => "Media",
+                    ("audio", "toggleMicMute") => "Microphone",
+                    ("audio", _) => "Sound",
+                    ("system", _) => "PC control",
+                    ("apps", _) => "Switch to app",
+                    _ => a.Panel,
+                };
+            default: return null;
+        }
     }
 
     private string? IconAsset(string? path) =>

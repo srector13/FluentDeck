@@ -116,12 +116,14 @@ final class ScreenshotTests: XCTestCase {
         let settingsItem = app.buttons["Settings…"].firstMatch
         XCTAssertTrue(settingsItem.waitForExistence(timeout: 10), "More menu has no Settings")
         settingsItem.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings did not open")
-        app.buttons["Color"].firstMatch.tap()
+        let settingsTitle = app.staticTexts["FluentDeck Settings"]
+        XCTAssertTrue(settingsTitle.waitForExistence(timeout: 10), "Settings did not open")
         sleep(2)
         shot("16-settings")
-        app.buttons["Done"].firstMatch.tap()
-        waitUntilGone(app.navigationBars["Settings"])
+        app.buttons["Color"].firstMatch.tap()
+        sleep(1)
+        app.buttons["Close settings"].firstMatch.tap()
+        waitUntilGone(settingsTitle)
 
         // 17. A key that switches virtual desktops, on the Dev board.
         launch(app, connected(board: 1), orientation: .landscapeLeft)

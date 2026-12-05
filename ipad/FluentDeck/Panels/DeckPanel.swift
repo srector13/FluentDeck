@@ -16,8 +16,8 @@ struct DeckPanel: View {
         defaultConfig: ["page": "main"],
         menu: { ctx in DeckPanel.menu(ctx) },
         editsInPlace: true,
-        bare: true,
-        view: { AnyView(DeckPanel(ctx: $0)) })
+        view: { AnyView(DeckPanel(ctx: $0)) },
+        accessory: { ctx in AnyView(DeckPageTabs(ctx: ctx)) })
 
     /// Pages, and (when the PC allows editing) adding keys and managing pages.
     static func menu(_ ctx: PanelContext) -> [ActionItem] {
@@ -63,7 +63,6 @@ struct DeckPanel: View {
                     DeckGrid(ctx: ctx, page: page, deck: deck)
                 }
             } else {
-                // The keys are the deck's modules; without any, it sits on one of its own.
                 VStack(spacing: 8) {
                     if let error = deck.error {
                         Banner(severity: .warning, title: "deck.json has an error", message: error)
@@ -74,10 +73,9 @@ struct DeckPanel: View {
                         PanelEmptyState(symbol: "square.grid.3x3", text: "No pages in deck.json")
                     }
                 }
-                .module()
             }
         } else {
-            PanelEmptyState(symbol: "square.grid.3x3", text: "Deck unavailable").module()
+            PanelEmptyState(symbol: "square.grid.3x3", text: "Deck unavailable")
         }
     }
 }
@@ -98,12 +96,25 @@ extension DeckPanel {
     }
 }
 
-/// Lays a page of keys out on the board's own rhythm: keys are modules, as far apart as modules
-/// are, and together they fill the space the deck was given. A 4 × 3 deck of twelve keys puts one
-/// key in each cell of the board. The column count that gives the largest keys wins, unless
+/// The deck's pages as tabs in its header, when there is more than one.
+private struct DeckPageTabs: View {
+    let ctx: PanelContext
+
+    var body: some View {
+        if let deck = ctx.state("deck", as: DeckState.self), deck.pages.count > 1, ctx.size != .small,
+           let current = DeckPanel.page(in: deck, ctx: ctx) {
+            PivotTabs<String>(items: deck.pages.map { .init(id: $0.id, title: $0.title) },
+                      selection: Binding(get: { current.id }, set: { ctx.updateConfig("page", $0) }),
+                      compact: true)
+        }
+    }
+}
+
+/// Lays a page of keys out as tiles inside the deck's card, filling the space it was given. The
+/// column count that gives the largest keys wins, unless
 /// deck.json fixes `columns`; keys stay within a modest aspect ratio, centred if that leaves room.
 private enum DeckLayout {
-    static let gap = Metrics.gutter
+    static let gap: CGFloat = 10
     /// How far a key may stretch from square.
     static let maxAspect: CGFloat = 1.25
     /// Below this a key is too small to hit reliably, and the page scrolls instead.
@@ -179,9 +190,8 @@ private struct DeckGrid: View {
     }
 }
 
-/// A deck key drawn as a Control Center module: the board's translucent surface with the symbol
-/// in the middle and the name along the bottom. While it is on it lights up white (or in the
-/// accent colour), as Control Center's toggles do.
+/// A deck key drawn as a tile on the deck's glass: the symbol or app icon, the name, and under it
+/// a line on what it does. While it is on it lights up in the chosen lit style.
 private struct DeckKey: View {
     let ctx: PanelContext
     let button: DeckButtonModel
@@ -203,18 +213,32 @@ private struct DeckKey: View {
     }
 
     private var side: CGFloat { min(size.width, size.height) }
-    private var radius: CGFloat { min(Metrics.panelRadius, side * 0.22) }
+    private var radius: CGFloat { Metrics.tileRadius }
     private var showsLabel: Bool { settings.keyLabels && side >= 76 && !button.label.isEmpty }
+    private var detail: String? {
+        guard settings.keyDetails, showsLabel, side >= 100 else { return nil }
+        if let d = button.detail, !d.isEmpty { return d }
+        switch button.kind {
+        case "keys": return "Hotkey"
+        case "launch": return "Open app"
+        case "focus": return "Switch to app"
+        case "url": return "Link"
+        case "text": return "Types text"
+        case "sequence": return "Macro"
+        default: return nil
+        }
+    }
 
     var body: some View {
         let on = isOn
         let lit = on || button.style == "accent"
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let litFill = settings.litKeysUseAccent ? theme.accent : Color.white
-        let ink: Color = lit ? (settings.litKeysUseAccent ? theme.textOnAccent : .black) : theme.textPrimary
+        let style = settings.lit(theme)
+        let ink: Color = lit ? style.ink : theme.textPrimary
         Button(action: ctx.editing ? edit : press) {
             ZStack {
-                if lit { shape.fill(litFill) } else { ModuleSurface(radius: radius) }
+                shape.fill(lit ? style.fill : theme.tileFill)
+                shape.strokeBorder(lit ? style.edge : theme.controlEdge, lineWidth: 1)
                 face(on: on, ink: ink, shape: shape)
                 if failed { shape.strokeBorder(theme.critical, lineWidth: 2) }
             }
@@ -231,7 +255,7 @@ private struct DeckKey: View {
                         .foregroundStyle(theme.textPrimary)
                         .frame(width: 24, height: 24)
                         .background(Circle().fill(theme.controlSolidFill))
-                        .offset(x: 6, y: -6)
+                        .padding(6)
                 }
             }
             .contentShape(shape)
@@ -244,12 +268,11 @@ private struct DeckKey: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    /// The symbol or picture, and the name under it.
+    /// The symbol or picture, then the name and what the key does.
     @ViewBuilder
     private func face(on: Bool, ink: Color, shape: RoundedRectangle) -> some View {
-        let glyph = min(max(side * 0.2, 20), 40)
-        let labelSize: CGFloat = side >= 140 ? 14 : 12
-        let labelSpace: CGFloat = showsLabel ? labelSize + 18 : 0
+        let glyph = min(max(side * 0.24, 22), 52)
+        let labelSize: CGFloat = side >= 120 ? 15 : 13
         if let icon = button.icon, button.iconFill == true {
             // A picture fills the key, as on a Stream Deck; the name sits on a shade at its foot.
             RemoteImage(path: icon, contentMode: .fill)
@@ -257,50 +280,54 @@ private struct DeckKey: View {
                 .clipShape(shape)
                 .overlay(alignment: .bottom) {
                     if showsLabel {
-                        label(size: labelSize, color: .white)
+                        caption(size: labelSize, ink: .white)
                             .padding(.top, 18)
+                            .padding(.bottom, 10)
                             .frame(maxWidth: .infinity)
-                            .background(LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom))
+                            .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
                             .clipShape(shape)
                     }
                 }
         } else {
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
+            VStack(spacing: side >= 120 ? 8 : 6) {
                 Group {
                     if let icon = button.icon {
-                        // An app's own icon, shaped like one on the Home Screen.
-                        let s = min(side * 0.36, 72)
+                        // An app's own icon, at the size of the symbols.
+                        let s = min(side * 0.3, 60)
                         RemoteImage(path: icon, contentMode: .fit) {
-                            Image(systemName: button.symbol ?? "app").font(.system(size: glyph, weight: .medium))
+                            Image(systemName: button.symbol ?? "app").font(.system(size: glyph, weight: .regular))
                         }
                         .frame(width: s, height: s)
                         .clipShape(RoundedRectangle(cornerRadius: s * 0.22, style: .continuous))
                     } else {
                         Image(systemName: (on ? button.symbolOn : nil) ?? button.symbol ?? "square.dashed")
-                            .font(.system(size: glyph, weight: .medium))
+                            .font(.system(size: glyph, weight: .regular))
+                            .symbolRenderingMode(.hierarchical)
                             .contentTransition(.symbolEffect(.replace))
                     }
                 }
                 .foregroundStyle(ink)
-                Spacer(minLength: 0)
+                if showsLabel { caption(size: labelSize, ink: ink) }
             }
-            .padding(.bottom, labelSpace * 0.6)
+            .padding(.horizontal, 8)
             .frame(width: size.width, height: size.height)
-            .overlay(alignment: .bottom) {
-                if showsLabel { label(size: labelSize, color: ink.opacity(on || button.style == "accent" ? 0.8 : 0.72)) }
-            }
         }
     }
 
-    private func label(size: CGFloat, color: Color) -> some View {
-        Text(button.label)
-            .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(color)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .padding(.horizontal, 10)
-            .padding(.bottom, 12)
+    private func caption(size: CGFloat, ink: Color) -> some View {
+        VStack(spacing: 1) {
+            Text(button.label)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(ink)
+            if let detail {
+                Text(detail)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(ink.opacity(0.58))
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .padding(.horizontal, 8)
     }
 
     private func edit() {
