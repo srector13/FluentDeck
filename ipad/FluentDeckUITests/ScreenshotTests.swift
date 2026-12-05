@@ -244,7 +244,7 @@ final class ScreenshotTests: XCTestCase {
     private func connected(board: Int, reset: Bool = false) -> [String] {
         (reset ? ["-FluentDeckReset", "YES"] : [])
             + ["-FluentDeckBoard", String(board), "-FluentDeckConnect", host, "-FluentDeckPairCode", code,
-               "-FluentDeckTouchProbe", "YES", "-FluentDeckDemoPlanner", "YES", // stand-in events and reminders; no iOS permission prompts
+               "-FluentDeckDemoPlanner", "YES", // stand-in events and reminders; no iOS permission prompts
                // The DevHost's stand-in for vLLM and a GPU exporter, for the Spark widget.
                "-FluentDeckSpark", "http://\(host)/sim/vllm", "-FluentDeckSparkGPU", "http://\(host)/sim/dcgm/metrics"]
     }
@@ -289,37 +289,11 @@ final class ScreenshotTests: XCTestCase {
     }
 
     @MainActor
-    /// Taps a button in the top bar. If what it opens hasn't come up, the tap is logged as lost
-    /// (so a run shows whether taps against the top edge go missing) and tried once more.
+    /// Taps a button in the top bar and waits for what it opens.
     private func tapTopBar(_ button: XCUIElement, expecting result: XCUIElement) {
-        let app = XCUIApplication()
         let label = button.label
         button.tap()
-        if result.waitForExistence(timeout: 5) { return }
-        print("TOP-BAR-TAP-LOST: \(label) at \(button.frame); \(probe(app))")
-        let centre = CGPoint(x: button.frame.midX, y: button.frame.midY)
-        for element in app.descendants(matching: .any).allElementsBoundByIndex where element.frame.contains(centre) {
-            print("TOP-BAR-COVER: \(element.elementType.rawValue) '\(element.label)' id=\(element.identifier) \(element.frame)")
-        }
-        shot("98-debug-tap-lost-\(label)")
-        // Probe what does reach the button: a held press, then taps across it.
-        button.press(forDuration: 0.25)
-        if result.waitForExistence(timeout: 3) { print("TOP-BAR-PROBE: \(label) press works"); return }
-        for dx in [0.15, 0.3, 0.7, 0.85] {
-            for dy in [0.3, 0.7] {
-                button.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).tap()
-                if result.waitForExistence(timeout: 3) { print("TOP-BAR-PROBE: \(label) tap at \(dx),\(dy) works; \(probe(app))"); return }
-                print("TOP-BAR-PROBE: \(label) tap at \(dx),\(dy) lost; \(probe(app))")
-            }
-        }
-        print("TOP-BAR-PROBE: \(label) nothing works\n\(app.debugDescription)")
-        shot("99-debug-tap-lost-again-\(label)")
-    }
-
-    /// Where the app's window last saw a touch, and the view it hit-tested to.
-    private func probe(_ app: XCUIApplication) -> String {
-        let label = app.staticTexts["touch-probe"].firstMatch
-        return label.exists ? label.label : "no touch probe"
+        XCTAssertTrue(result.waitForExistence(timeout: 10), "\(label) in the top bar did nothing")
     }
 
     private func shot(_ name: String) {
