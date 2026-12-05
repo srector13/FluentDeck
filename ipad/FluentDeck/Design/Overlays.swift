@@ -204,7 +204,7 @@ private struct DialogHost: View {
         .presentationBackground {
             ZStack {
                 Rectangle().fill(.ultraThinMaterial)
-                Color(red: 32 / 255, green: 29 / 255, blue: 40 / 255).opacity(0.9)
+                Color(red: 30 / 255, green: 31 / 255, blue: 34 / 255).opacity(0.9)
             }
         }
         .presentationCornerRadius(theme.panelRadius + 4)
@@ -262,7 +262,7 @@ private struct DrawerCard: View {
         .background {
             ZStack {
                 shape.fill(.ultraThinMaterial)
-                shape.fill(Color(red: 36 / 255, green: 32 / 255, blue: 44 / 255).opacity(0.84))
+                shape.fill(Color(red: 32 / 255, green: 33 / 255, blue: 36 / 255).opacity(0.86))
                 shape.strokeBorder(theme.glassEdge, lineWidth: 1)
             }
         }

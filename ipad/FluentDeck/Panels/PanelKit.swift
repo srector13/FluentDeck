@@ -124,7 +124,7 @@ struct PanelSpec: Identifiable {
 
     private static let tints: [String: Color] = [
         "media.nowPlaying": Color(hex: "#EF4444"),
-        "audio.mixer": Color(hex: "#8B5CF6"),
+        "audio.mixer": Color(hex: "#14B8A6"),
         "deck": Color(hex: "#3B82F6"),
         "system": Color(hex: "#64748B"),
         "calendar": Color(hex: "#EF4444"),
@@ -134,7 +134,7 @@ struct PanelSpec: Identifiable {
         "timer": Color(hex: "#F97316"),
         "weather": Color(hex: "#F59E0B"),
         "network": Color(hex: "#0EA5E9"),
-        "clipboard": Color(hex: "#A78BFA"),
+        "clipboard": Color(hex: "#EAB308"),
         "spark": Color(hex: "#76B900"),
     ]
 }

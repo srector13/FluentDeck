@@ -416,7 +416,7 @@ private struct AppearanceSettings: View {
             SettingMenu(title: "Glass", selection: $settings.glass, options: GlassStyle.allCases.map { ($0, $0.title) })
         }
         SettingCard(title: "Accent color", subtitle: "Tabs, sliders, lit keys and rings") {
-            SwatchPicker(colors: Array(AppSettings.accentSwatches.prefix(7)), selection: $settings.accentHex, label: "Accent color")
+            SwatchPicker(colors: AppSettings.accentSwatches, selection: $settings.accentHex, label: "Accent color")
         }
         SettingCard(title: "Corners", subtitle: "How round widgets are") {
             SettingMenu(title: "Corners", selection: $settings.corners, options: CornerStyle.allCases.map { ($0, $0.title) })
@@ -430,8 +430,6 @@ private struct AppearanceSettings: View {
         SettingToggle(title: "Key details", subtitle: "The second line under a key's name: its shortcut, app or desktop",
                       isOn: $settings.keyDetails)
         SettingToggle(title: "Widget headers", subtitle: "Icon, title and the ⋯ menu on every widget", isOn: $settings.widgetHeaders)
-        SettingToggle(title: "Music art as a record", subtitle: "Round, spinning cover for music · square for podcasts",
-                      isOn: $settings.recordArt)
     }
 
     private func wallpaperTile<V: View>(id: String, name: String, @ViewBuilder _ preview: () -> V) -> some View {

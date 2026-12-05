@@ -61,15 +61,21 @@ enum Density: String, CaseIterable, Identifiable {
 }
 
 struct Theme: Equatable {
-    /// The tint, chosen in Settings; violet unless changed.
+    /// The tint, chosen in Settings; blue unless changed.
     var accent: Color
     /// Black on a light tint (yellow, mint), white on the rest.
     var textOnAccent: Color
     var glass: GlassStyle
     var panelRadius: CGFloat
     var gutter: CGFloat
+    /// The board sits on a photo, whose detail the glass has to blur away. Built-in wallpapers,
+    /// the artwork backdrop and plain colours are already soft, so the glass only tints them and
+    /// their colour comes through, as it does in DeskBox.
+    var blursBackdrop: Bool
 
-    init(accentHex: String = "#A855F7", glass: GlassStyle = .acrylic, corners: CornerStyle = .standard, density: Density = .standard) {
+    init(accentHex: String = "#3B82F6", glass: GlassStyle = .acrylic, corners: CornerStyle = .standard,
+         density: Density = .standard, blursBackdrop: Bool = false) {
+        self.blursBackdrop = blursBackdrop
         accent = Color(hex: accentHex)
         textOnAccent = Self.luminance(accentHex) > 0.6 ? .black : .white
         self.glass = glass
@@ -95,7 +101,9 @@ struct Theme: Equatable {
     }
 
     /// The glass's tint over the blur.
-    var glassTint: Color { Color(red: 30 / 255, green: 27 / 255, blue: 38 / 255).opacity(glass == .acrylic ? 0.58 : 0.86) }
+    var glassTint: Color {
+        Color(red: 22 / 255, green: 23 / 255, blue: 26 / 255).opacity(glass == .mica ? 0.88 : blursBackdrop ? 0.5 : 0.56)
+    }
     /// A widget's faint light edge.
     var glassEdge: Color { Self.white(0.09) }
     /// A key or tile that is lit: the accent, glowing.
@@ -117,7 +125,7 @@ struct Theme: Equatable {
     /// The hairline edge of buttons, fields and tiles.
     var controlEdge: Color { Self.white(0.08) }
     /// An opaque chip: badges that sit on top of other content.
-    var controlSolidFill: Color { Color(hex: "#3B3546") }
+    var controlSolidFill: Color { Color(hex: "#3A3B3F") }
     /// A deck key or tile that is off.
     var tileFill: Color { Self.white(0.05) }
     /// The rail of a slider or progress bar.
@@ -126,7 +134,7 @@ struct Theme: Equatable {
 
     // Surfaces
     /// An opaque grouped cell (iOS secondarySystemBackground), for screens without a backdrop.
-    var cardFill: Color { Color(hex: "#2A2632") }
+    var cardFill: Color { Color(hex: "#2A2B2E") }
     var smoke: Color { Color(white: 0, opacity: 0.45) }
 
     // Status

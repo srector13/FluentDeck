@@ -56,8 +56,8 @@ struct NowPlayingPanel: View {
         }
     }
 
-    /// Large and tall: everything on the centre line — cover (or record), title, artist and album,
-    /// scrubber, transport and the player's own volume — spread to fill the card like a record sleeve.
+    /// Large and tall: everything on the centre line — cover, title, artist and album,
+    /// scrubber, transport and the player's own volume — spread to fill the card.
     private func centered(_ m: MediaState) -> some View {
         let session = appSession(m)
         let inline = !settings.widgetHeaders
@@ -204,19 +204,13 @@ struct NowPlayingDrawer: View {
 
 // MARK: - Cover art
 
-/// The cover as the settings ask: music on a spinning record, or square art. Podcasts always
-/// keep their square art.
+/// The cover: the album's (or the podcast's) own square art, as the PC sends it.
 private struct CoverArt: View {
     let media: MediaState
-    @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        if settings.recordArt && !media.podcast {
-            RecordArt(path: media.artwork, playing: media.isPlaying)
-        } else {
-            Artwork(path: media.artwork, radius: Metrics.artRadius)
-                .aspectRatio(1, contentMode: .fit)
-        }
+        Artwork(path: media.artwork, radius: Metrics.artRadius)
+            .aspectRatio(1, contentMode: .fit)
     }
 }
 
@@ -240,77 +234,6 @@ private struct Artwork: View {
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .shadow(color: .black.opacity(0.45), radius: 18, y: 12)
             .accessibilityHidden(true)
-    }
-}
-
-/// Music as a record: the cover cut to a circle on a dark disc with a ring at its rim and a
-/// spindle hole in the middle, turning once every 12 seconds while it plays.
-private struct RecordArt: View {
-    let path: String?
-    let playing: Bool
-    @Environment(\.theme) private var theme
-    /// How far the record had turned when it last stopped.
-    @State private var resting: Double = 0
-    /// When it started turning this time; nil while stopped.
-    @State private var spinningSince: Date?
-
-    private static let degreesPerSecond = 360.0 / 12
-
-    var body: some View {
-        GeometryReader { g in
-            let d = min(g.size.width, g.size.height)
-            let label = d * 252 / 338
-            ZStack {
-                Circle().fill(Color(hex: "#111111"))
-                Circle().strokeBorder(Color(hex: "#161218"), lineWidth: max(5, d * 11 / 338))
-                // A couple of faint grooves between the label and the rim.
-                ForEach([0.82, 0.9], id: \.self) { f in
-                    Circle()
-                        .stroke(Color.white.opacity(0.04), lineWidth: 1)
-                        .frame(width: d * f, height: d * f)
-                }
-                // Only the label turns (the disc is plain black); the timeline stops while paused.
-                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !playing)) { timeline in
-                    cover(label: label, hole: max(8, d * 24 / 338))
-                        .rotationEffect(.degrees(turned(at: timeline.date)))
-                }
-            }
-            .frame(width: d, height: d)
-            .compositingGroup()
-            .shadow(color: .black.opacity(0.5), radius: d * 0.06, y: d * 0.05)
-            .frame(width: g.size.width, height: g.size.height)
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .accessibilityHidden(true)
-        .onAppear { if playing { spinningSince = .now } }
-        .onChange(of: playing) { _, nowPlaying in
-            if nowPlaying {
-                spinningSince = .now
-            } else {
-                resting = turned(at: .now)
-                spinningSince = nil
-            }
-        }
-    }
-
-    private func cover(label: CGFloat, hole: CGFloat) -> some View {
-        RemoteImage(path: path) {
-            ZStack {
-                Color(hex: "#2A2632")
-                Image(systemName: "music.note")
-                    .font(.system(size: max(20, label * 0.18), weight: .light))
-                    .foregroundStyle(theme.textTertiary)
-                    .offset(y: -label * 0.2)
-            }
-        }
-        .frame(width: label, height: label)
-        .clipShape(Circle())
-        .overlay(Circle().fill(Color(hex: "#161218")).frame(width: hole, height: hole))
-    }
-
-    private func turned(at date: Date) -> Double {
-        let spun = spinningSince.map { max(0, date.timeIntervalSince($0)) * Self.degreesPerSecond } ?? 0
-        return (resting + spun).truncatingRemainder(dividingBy: 360)
     }
 }
 

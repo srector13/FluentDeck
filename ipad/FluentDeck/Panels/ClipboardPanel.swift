@@ -24,7 +24,7 @@ struct ClipboardPanel: View {
     @State private var busy = false
 
     /// The soft violet of the tiles' icons.
-    private static let iconTint = Color(hex: "#C4B5FD")
+    private static let iconTint = Color(hex: "#93C5FD")
 
     /// The last thing that happened, shown in the header (or above the tiles without one).
     private var status: String? {

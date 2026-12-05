@@ -113,7 +113,11 @@ struct ModuleSurface: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius ?? theme.panelRadius, style: .continuous)
         ZStack {
-            shape.fill(theme.glass == .acrylic ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(.thinMaterial))
+            if theme.glass == .mica {
+                shape.fill(.thinMaterial)
+            } else if theme.blursBackdrop {
+                shape.fill(.ultraThinMaterial)
+            }
             shape.fill(theme.glassTint)
             shape.strokeBorder(theme.glassEdge, lineWidth: 1)
         }
