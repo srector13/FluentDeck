@@ -421,15 +421,11 @@ struct FlyoutMenu<Label: View>: View {
     @Environment(OverlayCenter.self) private var overlays
 
     var body: some View {
-        Button {
+        BarControl(accessibilityLabel: accessibilityLabel, selected: overlays.flyout?.id == id, action: {
             withAnimation(.snappy(duration: 0.2)) {
                 overlays.flyout = overlays.flyout?.id == id ? nil : .init(id: id, items: items(), leading: leading)
             }
-        } label: { label() }
-            // The same button the top bar's other icons use, which reliably takes taps there.
-            .buttonStyle(PillButtonStyle(kind: .subtle, compact: true))
-            .accessibilityLabel(accessibilityLabel)
-            .accessibilityAddTraits(overlays.flyout?.id == id ? .isSelected : [])
+        }, label: label)
     }
 }
 

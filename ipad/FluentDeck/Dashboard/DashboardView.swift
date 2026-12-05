@@ -76,15 +76,12 @@ private struct BarButton: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Button(action: action) {
+        BarControl(accessibilityLabel: label, action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(theme.textPrimary.opacity(0.85))
                 .frame(width: 36, height: 34)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(PillButtonStyle(kind: .subtle, compact: true))
-        .accessibilityLabel(label)
     }
 }
 

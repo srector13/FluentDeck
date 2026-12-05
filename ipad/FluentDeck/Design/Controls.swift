@@ -49,6 +49,44 @@ private struct PillButtonBody: View {
     }
 }
 
+/// A top-bar control: looks like a subtle compact pill button and acts when the finger lifts
+/// inside it. SwiftUI's Button cancelled some taps on the top bar's middle icons (UI tests on
+/// iPadOS 26 showed its gesture reaching the cancelled state with nothing over it), so the bar's
+/// controls use a plain gesture of their own instead.
+struct BarControl<Label: View>: View {
+    let accessibilityLabel: String
+    var selected = false
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+    @Environment(\.theme) private var theme
+    @GestureState private var pressed = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous)
+        label()
+            .font(AppFont.body)
+            .lineLimit(1)
+            .foregroundStyle(theme.textPrimary)
+            .padding(.horizontal, 8)
+            .frame(minWidth: 34, minHeight: 34)
+            .background(shape.fill(pressed ? theme.controlFill : .clear))
+            .contentShape(shape)
+            .animation(.easeOut(duration: 0.1), value: pressed)
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                    .updating($pressed) { _, state, _ in state = true }
+                    .onEnded { drag in
+                        // A lift near where it went down is a tap; a slide away cancels.
+                        if abs(drag.translation.width) < 24 && abs(drag.translation.height) < 24 { action() }
+                    }
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { action() }
+    }
+}
+
 /// Icon-only button with a 44 pt touch target.
 struct IconButton: View {
     let symbol: String
