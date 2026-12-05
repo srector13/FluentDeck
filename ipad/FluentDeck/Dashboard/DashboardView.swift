@@ -14,7 +14,9 @@ struct DashboardView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TopBar()
+            // Above the board, which is laid out after it: anything a widget draws past its
+            // top edge must not land on the bar's buttons and cancel their taps.
+            TopBar().zIndex(1)
             BoardPager()
         }
         .background { AmbientBackground() }

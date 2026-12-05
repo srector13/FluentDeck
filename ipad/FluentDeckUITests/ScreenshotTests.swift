@@ -297,6 +297,10 @@ final class ScreenshotTests: XCTestCase {
         button.tap()
         if result.waitForExistence(timeout: 5) { return }
         print("TOP-BAR-TAP-LOST: \(label) at \(button.frame); \(probe(app))")
+        let centre = CGPoint(x: button.frame.midX, y: button.frame.midY)
+        for element in app.descendants(matching: .any).allElementsBoundByIndex where element.frame.contains(centre) {
+            print("TOP-BAR-COVER: \(element.elementType.rawValue) '\(element.label)' id=\(element.identifier) \(element.frame)")
+        }
         shot("98-debug-tap-lost-\(label)")
         // Probe what does reach the button: a held press, then taps across it.
         button.press(forDuration: 0.25)
