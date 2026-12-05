@@ -58,6 +58,9 @@ struct RootView: View {
         .appScope(app, theme: theme)
         .statusBarHidden(app.showsDashboard)
         .persistentSystemOverlays(app.showsDashboard ? .hidden : .automatic)
+        // The top bar sits against the top edge, where iPadOS watches for swipes down to Control
+        // Center and Notification Center; let the app's buttons there take taps first.
+        .defersSystemGestures(on: app.showsDashboard ? .top : [])
         .animation(.snappy(duration: 0.25), value: app.showsDashboard)
         .animation(.snappy(duration: 0.25), value: app.connection.toast)
         .animation(.easeOut(duration: 0.18), value: app.connection.isPairing)

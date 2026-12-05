@@ -80,7 +80,7 @@ final class ScreenshotTests: XCTestCase {
         // 12. Customizing: every widget shows its outline and options button, every key a pencil.
         launch(app, connected(board: 0), orientation: .landscapeLeft)
         waitForDashboard(app)
-        app.buttons["Customize"].firstMatch.tap()
+        tapTopBar(app.buttons["Customize"].firstMatch, expecting: app.buttons["Done"].firstMatch)
         XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
         sleep(1)
         shot("12-customize")
@@ -127,7 +127,7 @@ final class ScreenshotTests: XCTestCase {
         // 17. A key that switches virtual desktops, on the Dev board.
         launch(app, connected(board: 1), orientation: .landscapeLeft)
         waitForDashboard(app)
-        app.buttons["Customize"].firstMatch.tap()
+        tapTopBar(app.buttons["Customize"].firstMatch, expecting: app.buttons["Done"].firstMatch)
         XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
         app.buttons["Desktop 2"].firstMatch.tap()
         XCTAssertTrue(editorTitle.waitForExistence(timeout: 15), "Key editor did not open for the desktop key")
@@ -149,16 +149,8 @@ final class ScreenshotTests: XCTestCase {
         shot("19-desk-board")
 
         // 20. Choosing the apps that bring the Desk board up.
-        app.buttons["More"].firstMatch.tap()
         let showFor = app.buttons["Show for Apps…"].firstMatch
-        if !showFor.waitForExistence(timeout: 10) {
-            // Record what is on screen, then try once more, to tell a lost tap from a menu that
-            // never shows.
-            shot("20-debug-more-missing")
-            print("MORE-MENU-DEBUG\n\(app.debugDescription)")
-            app.buttons["More"].firstMatch.tap()
-            if !showFor.waitForExistence(timeout: 5) { shot("20-debug-more-second-tap") }
-        }
+        tapTopBar(app.buttons["More"].firstMatch, expecting: showFor)
         XCTAssertTrue(showFor.exists, "More menu has no Show for Apps")
         showFor.tap()
         let horizon = app.buttons["Omnissa Horizon Client"].firstMatch
@@ -172,7 +164,7 @@ final class ScreenshotTests: XCTestCase {
         // 21. A key that brings an app to the front.
         launch(app, connected(board: 1), orientation: .landscapeLeft)
         waitForDashboard(app)
-        app.buttons["Customize"].firstMatch.tap()
+        tapTopBar(app.buttons["Customize"].firstMatch, expecting: app.buttons["Done"].firstMatch)
         XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
         app.buttons["Desktop 1"].firstMatch.tap()
         XCTAssertTrue(editorTitle.waitForExistence(timeout: 15), "Key editor did not open")
@@ -200,7 +192,7 @@ final class ScreenshotTests: XCTestCase {
         // 23. Choosing which calendars a Calendar widget shows.
         launch(app, connected(board: 0), orientation: .landscapeLeft)
         waitForDashboard(app)
-        app.buttons["Customize"].firstMatch.tap()
+        tapTopBar(app.buttons["Customize"].firstMatch, expecting: app.buttons["Done"].firstMatch)
         XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
         app.buttons["Options for Calendar"].firstMatch.tap()
         let choose = app.buttons["Choose Calendars…"].firstMatch
@@ -297,6 +289,18 @@ final class ScreenshotTests: XCTestCase {
     }
 
     @MainActor
+    /// Taps a button in the top bar. If what it opens hasn't come up, the tap is logged as lost
+    /// (so a run shows whether taps against the top edge go missing) and tried once more.
+    private func tapTopBar(_ button: XCUIElement, expecting result: XCUIElement) {
+        let label = button.label
+        button.tap()
+        if !result.waitForExistence(timeout: 5) {
+            print("TOP-BAR-TAP-LOST: \(label)")
+            shot("debug-tap-lost-\(label)")
+            button.tap()
+        }
+    }
+
     private func shot(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
