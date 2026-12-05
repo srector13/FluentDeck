@@ -295,12 +295,20 @@ final class ScreenshotTests: XCTestCase {
         let app = XCUIApplication()
         let label = button.label
         button.tap()
-        if !result.waitForExistence(timeout: 5) {
-            print("TOP-BAR-TAP-LOST: \(label) at \(button.frame)\n\(app.debugDescription)")
-            shot("98-debug-tap-lost-\(label)")
-            button.tap()
-            if !result.waitForExistence(timeout: 5) { shot("99-debug-tap-lost-again-\(label)") }
+        if result.waitForExistence(timeout: 5) { return }
+        print("TOP-BAR-TAP-LOST: \(label) at \(button.frame)")
+        shot("98-debug-tap-lost-\(label)")
+        // Probe what does reach the button: a held press, then taps across it.
+        button.press(forDuration: 0.25)
+        if result.waitForExistence(timeout: 3) { print("TOP-BAR-PROBE: \(label) press works"); return }
+        for dx in [0.15, 0.3, 0.7, 0.85] {
+            for dy in [0.3, 0.7] {
+                button.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).tap()
+                if result.waitForExistence(timeout: 3) { print("TOP-BAR-PROBE: \(label) tap at \(dx),\(dy) works"); return }
+            }
         }
+        print("TOP-BAR-PROBE: \(label) nothing works\n\(app.debugDescription)")
+        shot("99-debug-tap-lost-again-\(label)")
     }
 
     private func shot(_ name: String) {
